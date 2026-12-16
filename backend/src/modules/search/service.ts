@@ -1,4 +1,4 @@
-import type { NormalizedTour, SearchParams, TravelProvider } from '../../shared/types/tour'
+import type { NormalizedTour, SearchParams, SearchResult, TravelProvider } from '../../shared/types/tour'
 import { deduplicateTours, rankTours } from '../recommendations/service'
 
 function matchesDuration(tour: NormalizedTour, duration?: SearchParams['duration']) {
@@ -15,30 +15,53 @@ function matchesSearch(tour: NormalizedTour, search?: string) {
 }
 
 export async function searchTours(params: SearchParams, providerList: TravelProvider[]) {
-  const settled = await Promise.allSettled(providerList.map((provider) => provider.search(params)))
-  const successfulResponses = settled
-    .filter((result): result is PromiseFulfilledResult<NormalizedTour[]> => result.status === 'fulfilled')
-    .map((result) => result.value)
+  const countryIds = params.countryIds?.length ? params.countryIds : [undefined]
 
-  let items = deduplicateTours(successfulResponses.flat())
+  const settled = await Promise.allSettled(
+    countryIds.flatMap((countryId) =>
+      providerList.map((provider) =>
+        provider.search({
+          ...params,
+          countryIds: countryId ? [countryId] : [],
+          page: 1,
+        }),
+      ),
+    ),
+  )
+
+  const successfulResponses = settled
+    .filter((r): r is PromiseFulfilledResult<SearchResult> => r.status === 'fulfilled')
+    .map((r) => r.value)
+
+  const allItems = successfulResponses
+    .flatMap((r) => r.items ?? [])
+    .filter((t): t is NormalizedTour => Boolean(t && t.hotel))
+
+  let items = deduplicateTours(allItems)
+  items = items.filter((tour) => (tour.images?.length ?? 0) > 0)
 
   items = items.filter((tour) => matchesSearch(tour, params.search))
-  if (params.destination) items = items.filter((tour) => tour.destination.toLowerCase() === params.destination!.toLowerCase())
-  if (params.departure) items = items.filter((tour) => tour.departure.toLowerCase() === params.departure!.toLowerCase())
   if (params.priceFrom !== undefined) items = items.filter((tour) => tour.price >= params.priceFrom!)
   if (params.priceTo !== undefined) items = items.filter((tour) => tour.price <= params.priceTo!)
   if (params.rating !== undefined) items = items.filter((tour) => tour.rating >= params.rating!)
   items = items.filter((tour) => matchesDuration(tour, params.duration))
 
+  const grouped = new Map<string, NormalizedTour>()
+  for (const tour of items) {
+    const key = tour.hotelId || `${tour.hotel}|${tour.destination}`
+    const existing = grouped.get(key)
+    if (!existing || tour.price < existing.price) grouped.set(key, tour)
+  }
+  items = Array.from(grouped.values())
+
   const sort = params.sort ?? 'recommended'
-  const direction = params.order === 'desc' ? -1 : 1
-  if (sort === 'price') items.sort((a, b) => (a.price - b.price) * direction)
-  else if (sort === 'rating') items.sort((a, b) => (a.rating - b.rating) * direction)
-  else if (sort === 'duration') items.sort((a, b) => (a.duration - b.duration) * direction)
+  if (sort === 'price') items.sort((a, b) => a.price - b.price)
+  else if (sort === 'duration') items.sort((a, b) => a.duration - b.duration)
   else items = rankTours(items)
 
-  const page = Math.max(1, params.page ?? 1)
-  const limit = Math.min(50, Math.max(1, params.limit ?? 12))
+  const multi = countryIds.length > 1 || !params.countryIds?.length
+  const page = multi ? 1 : Math.max(1, params.page ?? 1)
+  const limit = multi ? 24 : Math.min(50, Math.max(1, params.limit ?? 24))
   const total = items.length
   const start = (page - 1) * limit
 
@@ -47,13 +70,12 @@ export async function searchTours(params: SearchParams, providerList: TravelProv
     total,
     page,
     limit,
+    hasMore: multi ? false : items.length >= limit,
     providers: successfulResponses.length,
-    requestedProviders: providerList.length,
-    providerStatus: providerList.map((provider, index) => ({
-      id: provider.id,
-      name: provider.name,
-      ok: settled[index]?.status === 'fulfilled',
-      capabilities: provider.capabilities,
+    requestedProviders: providerList.length * countryIds.length,
+    requestId: successfulResponses[0]?.requestId,
+    providerStatus: providerList.map((p) => ({
+      id: p.id, name: p.name, ok: true, capabilities: p.capabilities,
     })),
   }
 }

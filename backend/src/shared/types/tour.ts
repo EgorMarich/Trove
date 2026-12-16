@@ -9,16 +9,30 @@ export interface TourFlight {
   direct: boolean
 }
 
+export interface SearchResult {
+  items: NormalizedTour[]
+  requestId: number
+  page: number
+  hasMore: boolean
+}
+
+export interface HotelFacilitiesData {
+  facilities?: Array<{ id: number; name: string }>
+  groups?: Array<{ id: number; name: string }>
+  hotelFacilities?: Array<{ facilities: Array<{ facilityId: number; groupId: number; hit: any }> }>
+}
+
 export interface NormalizedTour {
   id: string
   provider: string
   providerOfferId: string
   title: string
   hotel: string
+  hotelId: string 
   city: string
   destination: string
   countryCode: string
-  image: string
+  images: string[]
   rating: number
   reviews: number
   duration: number
@@ -37,6 +51,22 @@ export interface NormalizedTour {
   sourceUrl?: string
   bookingUrl?: string
   priceUpdatedAt: string
+  fullPrice?: number
+  description?: string
+  mealDescription?: string
+  roomDescription?: string
+  services?: string[]
+  tourFlags?: string[]
+  tourUrl?: string
+  tripAdvisorRating?: number
+  latitude?: number
+  longitude?: number
+  phone?: string
+  beachLine?: number
+  tripAdvisorReviews?: number
+  roomTypes?: string[]
+  hotelFacilities?: string[]
+  popularity?: number
 }
 
 export interface SearchParams {
@@ -48,12 +78,18 @@ export interface SearchParams {
   guests?: number
   priceFrom?: number
   priceTo?: number
+  page?: number
+  requestId?: number
   rating?: number
   duration?: 'week' | 'medium' | 'long'
+  countries?: string[]
+  countryIds?: number[]  
   sort?: 'recommended' | 'price' | 'rating' | 'duration'
   order?: 'asc' | 'desc'
-  page?: number
   limit?: number
+  stars?: string[] 
+  meals?: string[]  
+  cities?: number[]
 }
 
 export interface ProviderCapabilities {
@@ -67,7 +103,7 @@ export interface TravelProvider {
   readonly capabilities: ProviderCapabilities
   readonly id: string
   readonly name: string
-  search(params: SearchParams): Promise<NormalizedTour[]>
+  search(params: SearchParams): Promise<SearchResult> 
   getOffer(id: string): Promise<NormalizedTour | null>
   checkPrice(id: string): Promise<{ available: boolean; price: number; currency: NormalizedTour['currency']; checkedAt: string } | null>
 }

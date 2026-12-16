@@ -39,6 +39,7 @@ import { marketingRoutes } from './modules/marketing/routes'
 import { contentEngineRoutes } from './modules/content-engine/routes'
 import { getCustomerProfile } from './modules/marketing/customer'
 import { personalizeTours, recordPersonalizationImpression } from './modules/recommendations/service'
+import { loadCountries } from './modules/providers/sletat/dict'
 
 validateEnvironment()
 
@@ -54,8 +55,31 @@ marketingRoutes(api)
 contentEngineRoutes(api)
 
 function number(value: string | undefined) { if (value === undefined || value === '') return undefined; const parsed = Number(value); return Number.isFinite(parsed) ? parsed : undefined }
-function getSearchParams(c: Context): SearchParams { const q = c.req.query(); return { search:q.search||undefined, departure:q.departure||undefined, destination:q.destination||undefined, dateFrom:q.dateFrom||undefined, dateTo:q.dateTo||undefined, guests:number(q.guests), priceFrom:number(q.priceFrom), priceTo:number(q.priceTo), rating:number(q.rating), duration:q.duration as SearchParams['duration'], sort:(q.sort as SearchParams['sort'])||'recommended', order:(q.order as SearchParams['order'])||'asc', page:number(q.page), limit:number(q.limit) } }
-function requestIp(c: Context) { return c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip') || 'unknown' }
+function requestIp(c: Context): string {
+  return c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
+    || c.req.header('x-real-ip')
+    || 'unknown'
+}
+function getSearchParams(c: Context): SearchParams {
+  const q = c.req.query()
+  return {
+    search: q.search || undefined,
+    departure: q.departure || undefined,
+    destination: q.destination || undefined,
+    countryIds: q.countryIds?.split(',').map(Number).filter(Boolean),  
+    dateFrom: q.dateFrom || undefined,
+    dateTo: q.dateTo || undefined,
+    guests: number(q.guests),
+    priceFrom: number(q.priceFrom),
+    priceTo: number(q.priceTo),
+    rating: number(q.rating),
+    duration: q.duration as SearchParams['duration'],
+    sort: (q.sort as SearchParams['sort']) || 'recommended',
+    order: (q.order as SearchParams['order']) || 'asc',
+    page: number(q.page),
+    limit: 24,
+  }
+}
 async function tooMany(c: Context, key: string, limit: number, windowMs: number) { const result = await consumeRateLimit(`${requestIp(c)}:${key}`, limit, windowMs); if (!result.allowed) { c.header('Retry-After', String(result.retryAfter)); return c.json({ error:'RATE_LIMITED', retryAfter:result.retryAfter }, 429) } return null }
 async function currentUser(c: Context) { const id = getCookie(c, SESSION_COOKIE); const session = id ? await authRepository.findSession(id) : undefined; if (!session) return undefined; const user = await authRepository.findUserById(session.userId); return user ? { session, user } : undefined }
 
@@ -112,7 +136,7 @@ api.get('/personalization/recommendations', async (c) => {
   const destination = c.req.query('destination') || undefined
   const budgetTo = number(c.req.query('budgetTo'))
   const duration = c.req.query('duration') as SearchParams['duration']
-  const limit = Math.min(12, Math.max(1, number(c.req.query('limit')) || 6))
+  const limit = Math.min(24, Math.max(1, number(c.req.query('limit')) || 6))
   const base = await searchTours({ destination, priceTo: budgetTo, duration, page: 1, limit: 50, sort: 'recommended', order: 'asc' }, providers)
   // const items = personalizeTours(base.items, { profile, destination, budgetTo, duration, limit })
   return c.json({ personalized: Boolean(active || destination || budgetTo || duration), profile: profile ? { intentScore: profile.intentScore, intentSegment: profile.intentSegment, favoriteDestinations: profile.favoriteDestinations } : null })
@@ -123,10 +147,33 @@ api.post('/personalization/impressions', async (c) => {
   const body = await c.req.json().catch(() => null) as Record<string, unknown> | null
   if (!body || typeof body.offerId !== 'string' || typeof body.placement !== 'string') return c.json({ error: 'INVALID_INPUT' }, 400)
   // const item = await recordPersonalizationImpression({ userId: active?.user.id, sessionId: c.req.header('x-trove-session') || undefined, offerId: body.offerId, placement: body.placement, score: typeof body.score === 'number' ? body.score : undefined })
-  return c.json({ message: 'success'}, 202)
+  return c.json({ message: 'success'}), 202
 })
 
 api.get('/tours', async (c) => c.json(await searchTours(getSearchParams(c), providers)))
+api.get('/countries', async (c) => {
+  const login = process.env.SLETAT_LOGIN!
+  const password = process.env.SLETAT_PASSWORD!
+  try {
+    const countries = await loadCountries(login, password)
+    const data = [...countries.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+    return c.json({ items: data })
+  } catch (e) {
+    return c.json({ error: e instanceof Error ? e.message : 'Не удалось загрузить страны' }, 500)
+  }
+})
+api.get('/hotels/:hotelId/rooms', async (c) => {
+  const provider = providers.find((p) => p.id === 'sletat') as any
+  if (!provider?.getHotelRooms) return c.json({ error: 'Provider does not support rooms' }, 400)
+  try {
+    const data = await provider.getHotelRooms(c.req.param('hotelId'))
+    return c.json(data)
+  } catch (e) {
+    return c.json({ error: e instanceof Error ? e.message : 'rooms failed' }, 500)
+  }
+})
 api.get('/tours/:id/price', async (c) => { const providerId=c.req.query('provider'); const provider=providerId?providers.find((item)=>item.id===providerId):undefined; if(!provider?.capabilities.priceCheck)return c.json({error:'Price check is not supported for this provider'},400); const result=await provider.checkPrice(c.req.param('id')); if(!result)return c.json({error:'Offer not found'},404); return c.json({providerId:provider.id,...result}) })
 api.get('/tours/:id/redirect', async (c) => { const providerId=c.req.query('provider'); const provider=providerId?providers.find((item)=>item.id===providerId):undefined; if(!provider?.capabilities.redirect)return c.json({error:'Redirect is not supported for this provider'},400); const offer=await provider.getOffer(c.req.param('id')); if(!offer?.bookingUrl)return c.json({error:'Booking redirect is unavailable'},404); return c.json({providerId:provider.id,mode:'redirect',url:offer.bookingUrl}) })
 api.get('/tours/:id', async (c) => { for(const provider of providers){const offer=await provider.getOffer(c.req.param('id')); if(offer)return c.json({item:offer,provider:{id:provider.id,name:provider.name,capabilities:provider.capabilities}})} return c.json({error:'Tour not found'},404) })

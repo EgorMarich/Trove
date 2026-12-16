@@ -6,7 +6,7 @@ const viewed = new Map<string, ViewedOffer[]>()
 const savedSearches = new Map<string, SavedSearch[]>()
 const preferences = new Map<string, UserPreferences>()
 
-const cleanList = (values: unknown, max = 12) => Array.isArray(values) ? values.filter((value): value is string => typeof value === 'string' && value.trim().length > 0).map((value) => value.trim()).slice(0, max) : []
+const cleanList = (values: unknown, max = 24) => Array.isArray(values) ? values.filter((value): value is string => typeof value === 'string' && value.trim().length > 0).map((value) => value.trim()).slice(0, max) : []
 
 export const personalizationStore = {
   getFavorites(userId: string) { return [...(favorites.get(userId) ?? new Set())] },

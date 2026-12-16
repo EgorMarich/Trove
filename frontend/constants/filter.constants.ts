@@ -6,7 +6,7 @@ import {
 
 export const DEFAULT_TOUR_FILTERS: TourFilters = {
   page: 1,
-  limit: 12,
+  limit: 24,
   search: '',
   destination: undefined,
   departure: undefined,

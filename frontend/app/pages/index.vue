@@ -1,5 +1,6 @@
 <template>
   <div class="home">
+
     <SearchHero @search="goToSearch" />
 
     <section v-if="content.promotions?.length" class="page-section promotion-section">
@@ -43,6 +44,10 @@
       </div>
     </section>
 
+    <div class="trove-container">
+      <FeaturedTours />
+    </div>>
+
     <section class="page-section offers-section">
       <div class="trove-container">
         <div class="section-head"><div><span class="section-kicker">Trove подборка</span><h2 class="section-title">Туры, которые стоит открыть</h2><p class="section-lead">Не только цена: рядом рейтинг, питание, перелёт и Trove Score.</p></div><NuxtLink to="/tours" class="text-link">Смотреть все <ArrowRight :size="17" /></NuxtLink></div>
@@ -56,6 +61,10 @@
         <div class="tour-grid"><TourCard v-for="tour in personalizedTours" :key="tour.id" :tour="tour" /></div>
       </div>
     </section>
+
+    <div class="trove-container">
+      <SubscribePromo />
+    </div>
 
     <section class="page-section why-section">
       <div class="trove-container why-layout">
@@ -77,16 +86,39 @@
 </template>
 <script setup lang="ts">
 import { ArrowRight, ArrowUpRight, Flame, ShieldCheck } from '@lucide/vue'
+import SubscribePromo from '../../features/home/ui/SubscribePromo.vue'
 import SearchHero from '@features/search/ui/SearchHero.vue'
+import FeaturedTours from '../../features/recommended/ui/FeaturedTours.vue'
 import TourCard from '@entities/tours/ui/cards/TourCard.vue'
 import { useTours } from '@composables/useTours'
 import { useAuth } from '../../composables/useAuth'
 import { usePersonalizedTours } from '@composables/usePersonalizedTours'
 import { useHomepageContent } from '../../composables/useHomepageContent'
+import { navigateTo } from 'nuxt/app'
+
+
 const { t } = useI18n()
 const { content } = useHomepageContent()
 const { featuredTours }=useTours(); const { items: personalizedTours, load: loadPersonalized, trackImpression } = usePersonalizedTours(); const fallback='/images/trove-landscape.svg'; const fallbackImage=(event:Event)=>{const image=event.target as HTMLImageElement;if(!image.src.endsWith(fallback))image.src=fallback}
-const goToSearch=(payload:{destination:string;departure:string;date:string;dateTo:string;guests:number;children:number})=>navigateTo({path:'/tours',query:{destination:payload.destination,departure:payload.departure,dateFrom:payload.date,dateTo:payload.dateTo,guests:String(payload.guests),children:String(payload.children)}})
+const goToSearch = (payload: {
+  countryIds: number[]
+  departure: string
+  date: string
+  dateTo: string
+  guests: number
+  children: number
+}) => {
+  const query: Record<string, string> = {
+    departure: payload.departure,
+    guests: String(payload.guests),
+  }
+  if (payload.countryIds.length) query.countryIds = payload.countryIds.join(',')
+  if (payload.date) query.dateFrom = payload.date
+  if (payload.dateTo) query.dateTo = payload.dateTo
+  if (payload.children) query.children = String(payload.children)
+
+  return navigateTo({ path: '/tours', query })
+}
 onMounted(async()=>{ const items=await loadPersonalized({limit:3}); await Promise.all(items.map((item)=>trackImpression(item.id,'home_for_you'))) })
 const destinations=[
  {name:'Анталья',country:'Турция',flag:'🇹🇷',price:'43 900',size:'large',image:'https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1300&q=88'},
@@ -99,6 +131,7 @@ const guides=[
  {slug:'istanbul-five-days',tag:'Города',time:'5 мин',title:'Стамбул на пять дней без гонки',text:'Районы, Босфор, кофе и прогулки по городу.',image:'https://images.unsplash.com/photo-1524231757912-21f4fe3a7200?auto=format&fit=crop&w=900&q=88'},
  {slug:'choose-hotel',tag:'Советы',time:'6 мин',title:'Как выбрать отель и не пожалеть',text:'Что смотреть кроме звёзд и красивой фотографии.',image:'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=88'}
 ]
+
 </script>
 <style scoped lang="scss">
 .promotion-section{background:#f7f3ed}.promotion-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.promotion-card{position:relative;min-height:300px;overflow:hidden;border-radius:20px;background:var(--forest);color:#fff!important;text-decoration:none!important}.promotion-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .45s ease}.promotion-card:hover img{transform:scale(1.04)}.promotion-card:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,18,13,.05),rgba(8,18,13,.88))}.promotion-copy{position:absolute;z-index:1;left:22px;right:22px;bottom:22px}.promotion-badge{display:inline-flex;padding:6px 9px;border-radius:999px;background:var(--brand);font-size:10px;font-weight:900;color:#153025}.promotion-copy h3{margin:10px 0 5px;font-family:var(--font-display);font-size:25px;line-height:1.05;letter-spacing:-.04em}.promotion-copy p{margin:0 0 14px;color:#e0e9e3;font-size:12px;line-height:1.5}.promotion-cta{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:900}.managed-text-section{background:#eef2ee}.managed-text{max-width:820px;text-align:center;padding-top:20px;padding-bottom:20px}.managed-text .section-kicker{display:block}.managed-text .section-lead{margin-left:auto;margin-right:auto}.managed-text .trove-button{margin-top:18px}.managed-image-section{background:#fff}.managed-image{position:relative;display:block;min-height:300px;overflow:hidden;border-radius:22px;color:#fff!important;text-decoration:none!important}.managed-image img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.managed-image:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,18,13,.78),rgba(8,18,13,.08))}.managed-image>div{position:relative;z-index:1;max-width:540px;padding:54px}.managed-image h2{margin:8px 0;font-family:var(--font-display);font-size:38px;letter-spacing:-.04em}.managed-image p{color:#e0e9e3;line-height:1.6}

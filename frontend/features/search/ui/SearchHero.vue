@@ -19,54 +19,138 @@
 
       <form class="search-shell" @submit.prevent="submit">
         <div class="search-head">
-          <div class="search-tabs"><button class="search-tab active" type="button">Туры</button><button class="search-tab" type="button" disabled>Отели <small>скоро</small></button></div>
+          <div class="search-tabs">
+            <button class="search-tab active" type="button">Туры</button>
+          </div>
           <span>Найдите направление, даты и состав поездки</span>
         </div>
+
         <div class="search-grid">
-          <div ref="destinationRoot" class="search-field destination" :class="{ open: destinationOpen }">
-            <MapPin :size="20" class="field-icon" />
-            <div class="field-content"><label for="destination">Куда</label><input id="destination" v-model="destinationQuery" autocomplete="off" placeholder="Страна или город" @focus="destinationOpen = true" /></div>
-            <ChevronDown :size="17" class="field-chevron" />
-            <div v-if="destinationOpen" class="suggestions">
-              <div class="suggestions-head"><div><strong>Куда поедем?</strong><span>Выберите страну или город</span></div><button type="button" @click="destinationOpen = false"><X :size="17" /></button></div>
-              <div class="suggestions-list">
-                <button v-for="country in filteredCountries" :key="country.code" type="button" class="suggestion" @click="selectCountry(country)">
-                  <span class="flag">{{ country.flag }}</span><span class="suggestion-copy"><b>{{ country.name }}</b><small>{{ country.cities.slice(0, 4).join(' · ') }}</small></span><ArrowRight :size="16" />
-                </button>
-                <div v-if="!filteredCountries.length" class="suggestion-empty">Не нашли направление. Попробуйте город или страну.</div>
-              </div>
-            </div>
+          <div class="search-field country-field">
+            <CountrySelect
+              v-model="selectedCountryIds"
+              :countries="countries"
+              placeholder="Любая страна"
+              :multiple="false"
+            />
           </div>
-          <label class="search-field"><Plane :size="20" class="field-icon" /><span class="field-content"><span>Откуда</span><input v-model="form.departure" placeholder="Город вылета" /></span></label>
-          <div class="search-field date-field"><DateRangePicker v-model="dateRange" mode="range" /></div>
-          <div class="search-field guests"><GuestPicker v-model:adults="form.adults" v-model:children="form.children" /></div>
-          <button class="search-submit" type="submit" :disabled="loading"><span v-if="loading" class="spinner"></span><Search v-else :size="19" /><span>{{ loading ? 'Ищем…' : 'Найти тур' }}</span></button>
+
+          <label class="search-field">
+            <Plane :size="20" class="field-icon" />
+            <span class="field-content">
+              <span>Откуда</span>
+              <input v-model="form.departure" placeholder="Город вылета" />
+            </span>
+          </label>
+
+          <div class="search-field date-field">
+            <DateRangePicker v-model="dateRange" mode="range" />
+          </div>
+
+          <div class="search-field guests">
+            <GuestPicker v-model:adults="form.adults" v-model:children="form.children" />
+          </div>
+
+          <button class="search-submit" type="submit" :disabled="loading">
+            <span v-if="loading" class="spinner"></span>
+            <Search v-else :size="19" />
+            <span>{{ loading ? 'Ищем…' : 'Найти тур' }}</span>
+          </button>
         </div>
-        <div class="quick-row"><span>Популярно сейчас</span><div><button v-for="item in quick" :key="item.name" type="button" @click="quickSearch(item.name)">{{ item.flag }} {{ item.name }}</button></div></div>
+
+        <div class="quick-row">
+          <span>Популярно сейчас</span>
+          <div>
+            <button v-for="item in quick" :key="item.id" type="button" @click="quickSearch(item.id)">
+              {{ item.flag }} {{ item.name }}
+            </button>
+          </div>
+        </div>
       </form>
     </div>
   </section>
 </template>
+
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { ArrowRight, ChevronDown, MapPin, Plane, Search, ShieldCheck, Star, X } from '@lucide/vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { Plane, Search, ShieldCheck, Star } from '@lucide/vue'
 import GuestPicker from '@shared/ui/guests/GuestPicker.vue'
+import CountrySelect from '../../../shared/ui/select/CountrySelect.vue'
+import { useCountries } from '../../../composables/useCountries'
 import DateRangePicker, { type DateRangeValue } from '@shared/ui/datePicker/DateRangePicker.vue'
-import { COUNTRIES, POPULAR_COUNTRIES, type CountryOption } from '@shared/config/countries'
 import { useAnalytics } from '@composables/useAnalytics'
-const emit = defineEmits<{ search: [payload: { destination: string; departure: string; date: string; dateTo: string; guests: number; children: number }] }>()
-const analytics = useAnalytics(); const destinationQuery = ref(''); const destinationOpen = ref(false); const loading = ref(false); const destinationRoot = ref<HTMLElement | null>(null)
-const form = reactive({ departure: 'Москва', dateFrom: '', dateTo: '', adults: 2, children: 0 });
-const dateRange = computed<DateRangeValue>({ get: () => ({ from: form.dateFrom, to: form.dateTo }), set: (value) => { form.dateFrom = value.from; form.dateTo = value.to } }); const quick = POPULAR_COUNTRIES.slice(0, 5)
+
+const emit = defineEmits<{
+  search: [payload: {
+    countryIds: number[]
+    departure: string
+    date: string
+    dateTo: string
+    guests: number
+    children: number
+  }]
+}>()
+
+const analytics = useAnalytics()
+const { countries, load: loadCountriesList } = useCountries()
+
+const selectedCountryIds = ref<number[]>([])
+const loading = ref(false)
+
+const form = reactive({
+  departure: 'Москва',
+  dateFrom: '',
+  dateTo: '',
+  adults: 2,
+  children: 0,
+})
+
+const dateRange = computed<DateRangeValue>({
+  get: () => ({ from: form.dateFrom, to: form.dateTo }),
+  set: (value) => { form.dateFrom = value.from; form.dateTo = value.to },
+})
+
+// ID из GetCountries: Турция=4, Египет=40, ОАЭ=119
+const quick = [
+  { id: 4,   name: 'Турция', flag: '🇹🇷' },
+  { id: 40,  name: 'Египет', flag: '🇪🇬' },
+  { id: 119, name: 'ОАЭ',    flag: '🇦🇪' },
+]
+
 const fallback = '/images/trove-landscape.svg'
-const filteredCountries = computed(() => { const q = destinationQuery.value.trim().toLowerCase(); return (q ? COUNTRIES.filter(c => c.name.toLowerCase().includes(q) || c.cities.some(city => city.toLowerCase().includes(q))) : POPULAR_COUNTRIES).slice(0, 8) })
-const selectCountry = (country: CountryOption) => { destinationQuery.value = country.name; destinationOpen.value = false }
-const quickSearch = (destination: string) => { destinationQuery.value = destination; void submit() }
-const submit = async () => { if (!destinationQuery.value.trim()) { destinationOpen.value = true; return }; loading.value = true; void analytics.track('search_submitted', { destination: destinationQuery.value, departure: form.departure, guests: form.adults + form.children }); await new Promise(resolve => setTimeout(resolve, 520)); emit('search', { destination: destinationQuery.value, departure: form.departure, date: form.dateFrom, dateTo: form.dateTo, guests: form.adults, children: form.children }); loading.value = false }
-const close = (event: MouseEvent) => { if (destinationRoot.value && !destinationRoot.value.contains(event.target as Node)) destinationOpen.value = false }
-const fallbackImage = (event: Event) => { const image = event.target as HTMLImageElement; if (!image.src.endsWith(fallback)) image.src = fallback }
-onMounted(() => document.addEventListener('click', close)); onBeforeUnmount(() => document.removeEventListener('click', close))
+
+const fallbackImage = (event: Event) => {
+  const image = event.target as HTMLImageElement
+  if (!image.src.endsWith(fallback)) image.src = fallback
+}
+
+const submit = async () => {
+  if (!selectedCountryIds.value.length) return
+  loading.value = true
+  void analytics.track('search_submitted', {
+    countryIds: selectedCountryIds.value,
+    departure: form.departure,
+    guests: form.adults + form.children,
+  })
+  emit('search', {
+    countryIds: selectedCountryIds.value,
+    departure: form.departure,
+    date: form.dateFrom,
+    dateTo: form.dateTo,
+    guests: form.adults,
+    children: form.children,
+  })
+  loading.value = false
+}
+
+const quickSearch = (id: number) => {
+  selectedCountryIds.value = [id]
+  void submit()
+}
+
+onMounted(loadCountriesList)
 </script>
+
 <style scoped lang="scss">
 .hero {
   position: relative;
@@ -92,15 +176,6 @@ onMounted(() => document.addEventListener('click', close)); onBeforeUnmount(() =
   min-height: 410px;
 }
 .hero-copy { max-width: 700px; }
-
-.eyebrow {
-  display: inline-flex; align-items: center; gap: 9px;
-  color: #b9d4c6; font-size: 13px; font-weight: 700;
-}
-.eyebrow span {
-  width: 8px; height: 8px; border-radius: 50%;
-  background: var(--brand); box-shadow: 0 0 0 5px rgba(255,103,77,.13);
-}
 
 h1 {
   margin: 18px 0 17px;
@@ -174,7 +249,7 @@ h1 em { font-style: normal; color: #ff8e78; }
 .search-field:first-child { border-radius: 13px 0 0 13px; }
 .field-icon { flex: 0 0 auto; color: var(--green); }
 .field-content { min-width: 0; flex: 1; }
-.field-content > span,.field-content > label {
+.field-content > span {
   display: block; margin-bottom: 5px; color: var(--muted);
   font-size: 11px; line-height: 1; font-weight: 800;
 }
@@ -183,7 +258,27 @@ h1 em { font-style: normal; color: #ff8e78; }
   background: transparent; color: var(--ink); font-size: 15px; font-weight: 700;
 }
 .field-content input::placeholder { color: #9aa49e; font-weight: 600; }
-.field-chevron { color: var(--muted-2); }
+
+/* CountrySelect внутри ячейки грида — убираем двойные рамки и подгоняем высоту */
+.country-field {
+  padding: 0;
+  display: block;
+  background: transparent;
+}
+.country-field :deep(.country-select) { width: 100%; height: 100%; }
+.country-field :deep(.cs-trigger) {
+  width: 100%;
+  min-height: 74px;
+  padding: 11px 15px;
+  border: 0;
+  border-radius: 13px 0 0 13px;
+  background: #fff;
+}
+.country-field :deep(.cs-dropdown) {
+  left: 0;
+  right: auto;
+  min-width: 320px;
+}
 
 .guests { padding: 0; border-right: 0; }
 .date-field { padding: 0; overflow: visible; }
@@ -191,9 +286,9 @@ h1 em { font-style: normal; color: #ff8e78; }
   display: flex; align-items: center; justify-content: center; gap: 8px;
   margin: 6px; border: 0; border-radius: 11px;
   background: var(--brand); color: #fff; font-size: 14px; font-weight: 800;
-  cursor: pointer; transition: background .2s var(--ease), transform .2s var(--ease), box-shadow .2s var(--ease);
+  cursor: pointer; transition: background .2s var(--ease);
 }
-.search-submit:hover { background: var(--brand-dark); transform: translateY(-1px); box-shadow: 0 8px 20px rgba(255,103,77,.24); }
+.search-submit:hover { transition: background 0.8s var(--ease); background: var(--brand-dark); }
 .search-submit:disabled { opacity: .7; cursor: wait; transform: none; }
 
 .quick-row { display: flex; align-items: center; gap: 14px; padding: 9px 2px 0; }
@@ -204,39 +299,6 @@ h1 em { font-style: normal; color: #ff8e78; }
   background: #fff; color: var(--ink-2); font-size: 11px; font-weight: 700; cursor: pointer;
 }
 .quick-row button:hover { background: var(--surface); border-color: var(--line-strong); }
-
-.suggestions {
-  position: absolute; left: -1px; right: -1px; top: calc(100% + 9px);
-  min-width: 410px; max-width: min(450px,calc(100vw - 32px));
-  padding: 8px; background: #fff; border: 1px solid var(--line-strong);
-  border-radius: 16px; box-shadow: var(--shadow-lg); z-index: 100;
-}
-.suggestions-head {
-  display: flex; justify-content: space-between; gap: 12px;
-  padding: 9px 9px 12px; border-bottom: 1px solid var(--line);
-}
-.suggestions-head strong,.suggestions-head span { display: block; }
-.suggestions-head strong { font-family: var(--font-display); font-size: 17px; }
-.suggestions-head span { margin-top: 3px; color: var(--muted); font-size: 11px; }
-.suggestions-head button {
-  display: grid; place-items: center; width: 32px; height: 32px;
-  border: 0; border-radius: 9px; background: var(--surface); color: var(--ink); cursor: pointer;
-}
-.suggestion {
-  display: flex; align-items: center; gap: 11px; width: 100%; padding: 12px 9px;
-  border: 0; border-radius: 10px; background: #fff; color: var(--ink);
-  text-align: left; cursor: pointer;
-}
-.suggestion:hover { background: var(--surface); }
-.flag { display: grid; place-items: center; width: 34px; font-size: 22px; }
-.suggestion-copy { min-width: 0; flex: 1; }
-.suggestion-copy b,.suggestion-copy small { display: block; }
-.suggestion-copy b { font-size: 14px; }
-.suggestion-copy small {
-  margin-top: 3px; overflow: hidden; color: var(--muted);
-  font-size: 11px; white-space: nowrap; text-overflow: ellipsis;
-}
-.suggestion-empty { padding: 20px 10px; color: var(--muted); font-size: 12px; }
 
 @media(max-width:1050px) {
   .hero-top { grid-template-columns: 1fr 410px; gap: 30px; }
@@ -261,7 +323,6 @@ h1 em { font-style: normal; color: #ff8e78; }
   .search-submit { grid-column: span 2; min-height: 54px; }
   .quick-row { display: block; }
   .quick-row > span { display: block; margin-bottom: 7px; }
-  .suggestions { min-width: 0; width: calc(100vw - 48px); }
 }
 @media(max-width:520px) {
   h1 { font-size: 48px; }
@@ -274,6 +335,7 @@ h1 em { font-style: normal; color: #ff8e78; }
     border-right: 0; border-top: 1px solid var(--line); border-radius: 0;
   }
   .search-field:first-child { border-top: 0; border-radius: 12px 12px 0 0; }
+  .country-field :deep(.cs-trigger) { border-radius: 12px 12px 0 0; }
   .search-submit { grid-column: auto; }
 }
 </style>

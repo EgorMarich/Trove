@@ -1,4 +1,4 @@
-export type TourMeal = 'all-inclusive' | 'breakfast' | 'half-board' | 'room-only'
+export type TourMeal = 'BB' | 'RO' | 'HB' | 'FB' | 'AI' | 'UAI'
 export type TourBadge = 'recommended' | 'hot' | 'sale' | 'new'
 
 export interface TourFlight {
@@ -44,6 +44,17 @@ export interface Tour {
   sourceUrl?: string
   bookingUrl?: string
   priceUpdatedAt: string
+  fullPrice?: number
+  description?: string
+  mealDescription?: string
+  roomDescription?: string
+  services?: string[]
+  tourFlags?: string[]
+  tourUrl?: string
+  tripAdvisorRating?: number
+  latitude?: number
+  longitude?: number
+  phone?: string
 }
 
 export interface TourSearchParams {
@@ -54,6 +65,7 @@ export interface TourSearchParams {
   dateTo?: string
   guests?: number
   priceFrom?: number
+  countryIds?: number[]
   priceTo?: number
   rating?: number
   duration?: 'week' | 'medium' | 'long'
@@ -61,6 +73,10 @@ export interface TourSearchParams {
   order?: 'asc' | 'desc'
   page?: number
   limit?: number
+  requestId?: number
+  stars?: string[]
+  meals?: string[]
+  cities?: number[]
 }
 
 export interface TourSearchResponse {
@@ -71,6 +87,8 @@ export interface TourSearchResponse {
   providers?: number
   requestedProviders?: number
   providerStatus?: Array<{ id: string; name: string; ok: boolean; capabilities: ProviderCapabilities }>
+  requestId?: number 
+  hasMore?: boolean  
 }
 
 export interface TourDetailResponse {
