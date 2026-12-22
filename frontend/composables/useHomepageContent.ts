@@ -5,14 +5,17 @@ export const useHomepageContent = () => {
   const { locale } = useI18n()
   const content = useState<any>('trove-home-content', () => ({ promotions: [], blocks: [] }))
   const loading = ref(false)
+  let request = 0
   const load = async () => {
+    const current = ++request
     loading.value = true
     try {
-      content.value = await api('/content/home', { query: { locale: locale.value } })
+      const result = await api('/api/content/home', { query: { locale: locale.value } })
+      if (current === request) content.value = result
     } catch {
-      content.value = { promotions: [], blocks: [] }
+      if (current === request) content.value = { promotions: [], blocks: [] }
     } finally {
-      loading.value = false
+      if (current === request) loading.value = false
     }
   }
   watch(locale, load, { immediate: true })

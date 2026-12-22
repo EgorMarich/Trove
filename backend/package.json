@@ -1,6 +1,6 @@
 {
   "name": "backend",
-  "version": "2.6.0",
+  "version": "2.9.0",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -22,7 +22,8 @@
     "test:booking-sandbox": "tsx src/integration/booking-com-sandbox.ts",
     "test:real-preflight": "tsx src/integration/real-beta-preflight.ts",
     "test:real-e2e": "tsx src/integration/real-provider-e2e.ts",
-    "admin:create": "tsx scripts/create-admin.ts"
+    "admin:create": "tsx scripts/create-admin.ts",
+    "test:cms": "tsx --test src/modules/content/__tests__/validation.test.mts"
   },
   "keywords": [],
   "author": "",

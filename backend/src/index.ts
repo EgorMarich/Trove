@@ -1,3 +1,4 @@
+import { recordBannerEvent } from './modules/content/service'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { cors } from 'hono/cors'
@@ -109,6 +110,10 @@ api.post('/events', async (c) => {
   if (!body || typeof body.event !== 'string' || body.event.length > 64 || (body.payload !== undefined && (typeof body.payload !== 'object' || body.payload === null || Array.isArray(body.payload)))) return c.json({ error: 'INVALID_INPUT' }, 400)
   const active = await currentUser(c)
   try {
+    if (body.event === "banner_impression" || body.event === "banner_click") {
+      await recordBannerEvent(body.event === "banner_click" ? "click" : "impression", (body.payload || {}) as Record<string, unknown>)
+      return c.json({ ok: true }, 202)
+    }
     recordAnalyticsEvent(body.event, body.payload as Record<string, unknown> | undefined, { userId: active?.user.id, ip: requestIp(c) })
     const marketingEvents = new Set(['search_submitted','offer_viewed','offer_favorited','checkout_started','payment_started','payment_returned','booking_confirmed','guide_viewed','guide_read','campaign_clicked','campaign_opened'])
     if (marketingEvents.has(body.event)) {

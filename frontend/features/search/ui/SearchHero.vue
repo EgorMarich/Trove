@@ -7,13 +7,16 @@
           <p>Собираем туры из разных источников, показываем важные условия рядом и помогаем понять, за что вы платите.</p>
           <div class="hero-proof">
             <span><ShieldCheck :size="17" /> Цена проверяется перед бронированием</span>
-            <span><Star :size="16" fill="currentColor" /> 4.8 средняя оценка</span>
+            <span><Star :size="16" fill="currentColor" /> Важные условия рядом</span>
           </div>
         </div>
         <div class="hero-gallery" aria-hidden="true">
-          <div class="gallery-main"><img src="https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1400&q=88" alt="" @error="fallbackImage" /></div>
-          <div class="gallery-side"><img src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=700&q=88" alt="" @error="fallbackImage" /></div>
-          <div class="gallery-card"><b>120 000+</b><span>вариантов поездок</span></div>
+          <div class="gallery-main"><img src="https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1400&q=88" alt="" fetchpriority="high" @error="fallbackImage" /></div>
+          <div class="gallery-side"><img src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=700&q=88" alt="" loading="lazy" @error="fallbackImage" /></div>
+          <div class="gallery-card"><b>Твой следующий маршрут</b><span>начинается здесь</span></div>
+          <img class="hero-sticker hero-sticker--sun" src="/images/sun.png" alt="" />
+          <img class="hero-sticker hero-sticker--glasses" src="/images/sunglasses.png" alt="" />
+          <span class="hero-note"><span class="hero-note-dot"></span> Время выбраться куда-нибудь</span>
         </div>
       </div>
 
@@ -195,7 +198,7 @@ h1 em { font-style: normal; color: #ff8e78; }
 }
 .hero-proof span:first-child svg { color: #8bd1ac; }
 
-.hero-gallery { position: relative; height: 410px; }
+.hero-gallery { position: relative; height: 410px; isolation: isolate; }
 .gallery-main,.gallery-side {
   position: absolute; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.24);
 }
@@ -215,6 +218,13 @@ h1 em { font-style: normal; color: #ff8e78; }
 }
 .gallery-card b { font-family: var(--font-display); font-size: 19px; }
 .gallery-card span { color: var(--muted); font-size: 12px; }
+.gallery-card b { max-width: 190px; font-size: 16px; }
+.hero-sticker { position: absolute; z-index: 3; width: auto; object-fit: contain; pointer-events: none; filter: drop-shadow(0 12px 18px rgba(0,0,0,.2)); }
+.hero-sticker--sun { width: 112px; right: -28px; top: -25px; animation: sticker-float 6s ease-in-out infinite; }
+.hero-sticker--glasses { width: 124px; left: -46px; top: 100px; transform: rotate(-13deg); animation: sticker-float 7s ease-in-out -1.5s infinite; }
+.hero-note { position: absolute; z-index: 4; right: 12px; top: 14px; display: inline-flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid rgba(255,255,255,.55); border-radius: 999px; background: rgba(255,255,255,.88); color: #173c2b; box-shadow: 0 8px 24px rgba(0,0,0,.12); font-size: 10px; font-weight: 850; backdrop-filter: blur(12px); }
+.hero-note-dot { width: 7px; height: 7px; border-radius: 50%; background: #f46a0e; box-shadow: 0 0 0 4px rgba(244,106,14,.14); }
+@keyframes sticker-float { 0%,100% { translate: 0 0; } 50% { translate: 0 -9px; } }
 
 .search-shell {
   position: relative; z-index: 20; margin-top: 8px; padding: 14px;
@@ -337,5 +347,10 @@ h1 em { font-style: normal; color: #ff8e78; }
   .search-field:first-child { border-top: 0; border-radius: 12px 12px 0 0; }
   .country-field :deep(.cs-trigger) { border-radius: 12px 12px 0 0; }
   .search-submit { grid-column: auto; }
+}
+</style>
+<style lang="scss">
+@media (prefers-reduced-motion: reduce) {
+  .hero-sticker { animation: none !important; }
 }
 </style>
