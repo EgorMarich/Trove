@@ -148,13 +148,14 @@ onMounted(async () => {
   border: 1px solid var(--line);
   border-radius: 18px;
   box-shadow: var(--shadow-xs);
-  transition: transform .25s var(--ease), box-shadow .25s var(--ease), border-color .25s var(--ease);
+  transition: transform var(--duration) var(--ease), box-shadow var(--duration) var(--ease), border-color var(--duration) var(--ease);
 }
-.tour-card:hover {
+.tour-card:hover, .link:focus-visible .tour-card {
   transform: translateY(-4px);
   border-color: var(--line-strong);
   box-shadow: var(--shadow-md);
 }
+.tour-card:active { transform: translateY(-1px) scale(.995); }
 
 .tour-card--compact { min-height: 420px; }
 .tour-card--compact .image-wrap { height: 200px; }
@@ -178,7 +179,7 @@ onMounted(async () => {
   height: 100%;
   display: block;
   object-fit: cover;
-  transition: transform .55s var(--ease);
+  transition: transform 650ms var(--ease);
 }
 .tour-card:hover .image-wrap img { transform: scale(1.045); }
 
@@ -219,8 +220,11 @@ onMounted(async () => {
   backdrop-filter: blur(10px);
   transition: transform .18s var(--ease), color .18s var(--ease);
 }
-.favorite:hover { transform: scale(1.06); }
+.favorite:hover { transform: scale(1.08); }
+.favorite:active { transform: scale(.92); }
 .favorite.active { color: var(--brand); }
+.favorite.active svg { animation: favorite-pop 260ms var(--ease-spring); }
+@keyframes favorite-pop { 0% { transform: scale(.72); } 65% { transform: scale(1.2); } 100% { transform: scale(1); } }
 
 .rating-badge {
   position: absolute;
@@ -379,3 +383,7 @@ onMounted(async () => {
   .rating-badge { top: 59px; font-size: 12px; }
 }
 </style>
+@media (prefers-reduced-motion: reduce) {
+  .tour-card, .image-wrap img, .favorite { transition: none; }
+  .favorite.active svg { animation: none; }
+}

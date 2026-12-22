@@ -1,8 +1,9 @@
 <template>
-  <div ref="root" class="country-select" :class="{ open }">
-    <button type="button" class="cs-trigger" @click="open = !open">
+  <div ref="root" class="country-select" :class="{ open }" @keydown.esc="closeAndFocus">
+    <button ref="trigger" type="button" class="cs-trigger" :aria-expanded="open" @click="open = !open">
       <MapPin :size="18" class="cs-icon" />
-      <span class="cs-value">
+      <span class="cs-value" :class="{ 'cs-value--labelled': label }">
+        <span v-if="label" class="cs-label">{{ label }}</span>
         <span v-if="!selectedNames.length" class="cs-placeholder">{{ placeholder }}</span>
         <span v-for="name in selectedNames" :key="name" class="cs-chip">{{ name }}</span>
       </span>
@@ -12,7 +13,7 @@
     <div v-if="open" class="cs-dropdown">
       <div class="cs-search">
         <Search :size="14" />
-        <input v-model="query" placeholder="Найти страну" @click.stop />
+        <input v-model="query" placeholder="Найти страну" aria-label="Найти страну" @click.stop @keydown.enter.prevent />
       </div>
       <div class="cs-list">
         <button
@@ -21,6 +22,7 @@
           type="button"
           class="cs-item"
           :class="{ active: modelValue.includes(country.id) }"
+          :aria-pressed="modelValue.includes(country.id)"
           @click="toggle(country.id)"
         >
           <span class="cs-name">{{ country.name }}</span>
@@ -44,13 +46,22 @@ const props = withDefaults(defineProps<{
   modelValue: number[]
   countries: { id: number; name: string }[]
   placeholder?: string
-}>(), { placeholder: 'Любая страна' })
+  label?: string
+  multiple?: boolean
+}>(), { multiple: true, placeholder: 'Любая страна' })
 
 const emit = defineEmits<{ (e: 'update:modelValue', v: number[]): void }>()
 
 const open = ref(false)
 const query = ref('')
 const root = ref<HTMLElement | null>(null)
+const trigger = ref<HTMLButtonElement | null>(null)
+
+const closeAndFocus = () => {
+  if (!open.value) return
+  open.value = false
+  trigger.value?.focus()
+}
 
 const selectedNames = computed(() =>
   props.countries.filter((c) => props.modelValue.includes(c.id)).map((c) => c.name),
@@ -62,6 +73,11 @@ const filtered = computed(() => {
 })
 
 const toggle = (id: number) => {
+  if (!props.multiple) {
+    emit('update:modelValue', [id])
+    closeAndFocus()
+    return
+  }
   emit('update:modelValue',
     props.modelValue.includes(id)
       ? props.modelValue.filter((x) => x !== id)
@@ -88,6 +104,8 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
 }
 .cs-icon { color: var(--green); flex: 0 0 auto; }
 .cs-value { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; min-width: 0; }
+.cs-value--labelled { text-align: left; }
+.cs-label { flex-basis: 100%; color: var(--muted); font-size: 11px; font-weight: 800; }
 .cs-placeholder { color: var(--muted-2); font-size: 13px; }
 .cs-chip {
   display: inline-flex; align-items: center; gap: 5px;
