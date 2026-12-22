@@ -26,6 +26,8 @@ export interface Tour {
   destination: string
   countryCode: string
   image: string
+  images?: string[]
+  hotelId?: string
   rating: number
   reviews: number
   duration: number
@@ -55,6 +57,10 @@ export interface Tour {
   latitude?: number
   longitude?: number
   phone?: string
+  beachLine?: number
+  hotelFacilities?: string[]
+  roomTypes?: string[]
+  tripAdvisorReviews?: number
 }
 
 export interface TourSearchParams {
