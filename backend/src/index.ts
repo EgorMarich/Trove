@@ -5,7 +5,8 @@ import { cors } from 'hono/cors'
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
 import type { SearchParams } from './shared/types/tour'
 import { providers } from './modules/providers'
-import { searchTours } from './modules/search/service'
+import { searchTours, SearchExpiredError } from './modules/search/service'
+import { parseSearchQuery, SearchQueryError } from './modules/search/query'
 import { authRepository } from './modules/auth/repository'
 import { login, publicUser, register, requestPasswordReset, resetPassword, verifyContact } from './modules/auth/service'
 import { audit } from './modules/security/audit'
@@ -60,26 +61,6 @@ function requestIp(c: Context): string {
   return c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
     || c.req.header('x-real-ip')
     || 'unknown'
-}
-function getSearchParams(c: Context): SearchParams {
-  const q = c.req.query()
-  return {
-    search: q.search || undefined,
-    departure: q.departure || undefined,
-    destination: q.destination || undefined,
-    countryIds: q.countryIds?.split(',').map(Number).filter(Boolean),  
-    dateFrom: q.dateFrom || undefined,
-    dateTo: q.dateTo || undefined,
-    guests: number(q.guests),
-    priceFrom: number(q.priceFrom),
-    priceTo: number(q.priceTo),
-    rating: number(q.rating),
-    duration: q.duration as SearchParams['duration'],
-    sort: (q.sort as SearchParams['sort']) || 'recommended',
-    order: (q.order as SearchParams['order']) || 'asc',
-    page: number(q.page),
-    limit: 24,
-  }
 }
 async function tooMany(c: Context, key: string, limit: number, windowMs: number) { const result = await consumeRateLimit(`${requestIp(c)}:${key}`, limit, windowMs); if (!result.allowed) { c.header('Retry-After', String(result.retryAfter)); return c.json({ error:'RATE_LIMITED', retryAfter:result.retryAfter }, 429) } return null }
 async function currentUser(c: Context) { const id = getCookie(c, SESSION_COOKIE); const session = id ? await authRepository.findSession(id) : undefined; if (!session) return undefined; const user = await authRepository.findUserById(session.userId); return user ? { session, user } : undefined }
@@ -155,7 +136,15 @@ api.post('/personalization/impressions', async (c) => {
   return c.json({ message: 'success'}), 202
 })
 
-api.get('/tours', async (c) => c.json(await searchTours(getSearchParams(c), providers)))
+api.get('/tours', async (c) => {
+  try {
+    return c.json(await searchTours(parseSearchQuery(new URL(c.req.url).searchParams), providers))
+  } catch (error) {
+    if (error instanceof SearchQueryError) return c.json({ error: error.message, code: 'INVALID_SEARCH' }, 400)
+    if (error instanceof SearchExpiredError) return c.json({ error: error.message, code: 'SEARCH_EXPIRED' }, 409)
+    throw error
+  }
+})
 api.get('/countries', async (c) => {
   const login = process.env.SLETAT_LOGIN!
   const password = process.env.SLETAT_PASSWORD!
@@ -274,3 +263,4 @@ api.post('/auth/reset-password',async(c)=>{const limited=await tooMany(c,'reset-
 
 export type AppType = typeof app
 export default app
+

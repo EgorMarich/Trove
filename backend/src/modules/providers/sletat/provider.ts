@@ -134,9 +134,7 @@ function mapTour(
 
   // Удобства отеля — фильтруем по hotelId, а не [0]
   const hotelIdNum = Number(hotelId)
-  const hotelBlock =
-    hotelFacilities?.hotelFacilities?.find((h) => Number(h.hotelId) === hotelIdNum) ??
-    hotelFacilities?.hotelFacilities?.[0]
+  const hotelBlock = hotelFacilities?.hotelFacilities?.find((h) => Number(h.hotelId) === hotelIdNum)
 
   const facilityNames: string[] = []
   if (hotelBlock?.facilities?.length && hotelFacilities?.facilities?.length) {
@@ -170,7 +168,7 @@ function mapTour(
     departureDate: String(row[IDX.departDate] ?? ''),
     departure: departureCity,
     price,
-    currency: String(row[IDX.currency] ?? 'RUB') || 'RUB',
+    currency: row[IDX.currency] === 'EUR' || row[IDX.currency] === 'USD' ? row[IDX.currency] : 'RUB',
     meal: String(row[IDX.mealName] ?? ''),
     room: `${row[IDX.roomName] ?? ''}, ${adults} взр.${kids ? ` + ${kids} дет.` : ''}`.trim(),
     flight: {
@@ -206,6 +204,7 @@ function mapTour(
 export class SletatProvider implements TravelProvider {
   readonly id = 'sletat'
   readonly name = 'Sletat'
+  get enabled() { return Boolean(this.login && this.password) }
   readonly capabilities = { search: true, priceCheck: false, booking: false, redirect: true } as const
 
   private static tourCache = new Map<string, NormalizedTour>()
@@ -222,18 +221,22 @@ export class SletatProvider implements TravelProvider {
       loadMeals(this.login, this.password),
     ])
 
-    const searchCountryId = params.countryIds?.[0] ?? 0
+    const destinationCountryId = params.destination
+      ? [...countries].find(([, name]) => name.toLowerCase() === params.destination!.trim().toLowerCase())?.[0]
+      : undefined
+    const searchCountryId = params.countryIds?.[0] ?? destinationCountryId ?? 0
+    if (searchCountryId && !countries.has(searchCountryId)) throw new Error('Unknown country')
     const searchCountryName = countries.get(searchCountryId) ?? 'Неизвестная страна'
     const searchDeparture = params.departure || 'Москва'
 
     const requestId = params.requestId
       ? Number(params.requestId)
-      : await this.startSearch(params, stars, meals)
+      : await this.startSearch({ ...params, countryIds: searchCountryId ? [searchCountryId] : [] }, stars, meals)
 
     const page = params.page ?? 1
     const { aaData, hotelFacilities } = await this.pollResults(requestId, page)
     const items = aaData.map((row) =>
-      mapTour(row, searchCountryName, searchDeparture, hotelFacilities),
+      mapTour(row, countries.get(Number(row[IDX.countryId])) || String(row[IDX.countryName] || searchCountryName), searchDeparture, hotelFacilities),
     )
 
     for (const t of items) SletatProvider.tourCache.set(t.id, t)
@@ -289,7 +292,7 @@ export class SletatProvider implements TravelProvider {
     }
 
     q.set('s_departFrom', this.fmtDate(params.dateFrom))
-    q.set('s_departTo', this.fmtDate(params.dateTo))
+    q.set('s_departTo', this.fmtDate(params.dateTo || params.dateFrom || new Date(Date.now() + 30 * 864e5)))
     q.set('currencyAlias', 'RUB')
     q.set('s_hasTickets', 'true')
     q.set('s_ticketsIncluded', 'true')
@@ -321,7 +324,7 @@ export class SletatProvider implements TravelProvider {
     if (params.priceTo !== undefined) q.set('s_priceMax', String(params.priceTo))
     if (params.cities?.length) q.set('cities', params.cities.join(','))
 
-    const res = await fetch(url.toString(), { headers: HEADERS })
+    const res = await fetch(url.toString(), { headers: HEADERS, signal: AbortSignal.timeout(20_000) })
     if (!res.ok) throw new Error(`Sletat start HTTP ${res.status}`)
     const json = await res.json()
     const rid = json?.GetToursResult?.Data?.requestId
@@ -344,7 +347,7 @@ export class SletatProvider implements TravelProvider {
     q.set('groupBy', 'sortedHotels')
     q.set('showHotelFacilities', '1')
 
-    const res = await fetch(url.toString(), { headers: HEADERS })
+    const res = await fetch(url.toString(), { headers: HEADERS, signal: AbortSignal.timeout(20_000) })
     if (!res.ok) throw new Error(`Sletat poll HTTP ${res.status}`)
     const json = await res.json()
     const data = json?.GetToursResult?.Data
@@ -358,14 +361,16 @@ export class SletatProvider implements TravelProvider {
 
   private cityFromId(name?: string): number {
     const map: Record<string, number> = { Москва: 832, 'Санкт-Петербург': 1264 }
-    return map[name ?? 'Москва'] ?? 832
+    const value = map[name ?? 'Москва']
+    if (!value) throw new Error('Unsupported departure city')
+    return value
   }
 
   private fmtDate(d?: Date | string): string {
     const dt = d ? new Date(d) : new Date(Date.now() + 7 * 864e5)
-    const dd = String(dt.getDate()).padStart(2, '0')
-    const mm = String(dt.getMonth() + 1).padStart(2, '0')
-    return `${dd}/${mm}/${dt.getFullYear()}`
+    const dd = String(dt.getUTCDate()).padStart(2, '0')
+    const mm = String(dt.getUTCMonth() + 1).padStart(2, '0')
+    return `${dd}/${mm}/${dt.getUTCFullYear()}`
   }
 
   async checkPrice(_id: string) {

@@ -70,6 +70,8 @@ export interface TourSearchParams {
   dateFrom?: string
   dateTo?: string
   guests?: number
+  children?: number
+  flexible?: '3' | '7'
   priceFrom?: number
   countryIds?: number[]
   priceTo?: number
@@ -80,6 +82,7 @@ export interface TourSearchParams {
   page?: number
   limit?: number
   requestId?: number
+  searchId?: string
   stars?: string[]
   meals?: string[]
   cities?: number[]
@@ -92,8 +95,10 @@ export interface TourSearchResponse {
   limit: number
   providers?: number
   requestedProviders?: number
-  providerStatus?: Array<{ id: string; name: string; ok: boolean; capabilities: ProviderCapabilities }>
-  requestId?: number 
+  providerStatus?: Array<{ id: string; name: string; ok: boolean; partial?: boolean; capabilities: ProviderCapabilities }>
+  requestId?: number
+  searchId?: string
+  limited?: boolean
   hasMore?: boolean  
 }
 
@@ -109,3 +114,4 @@ export interface PriceCheckResponse {
   currency: Tour['currency']
   checkedAt: string
 }
+

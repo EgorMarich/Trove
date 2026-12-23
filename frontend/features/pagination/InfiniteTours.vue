@@ -23,7 +23,11 @@
 
     <div ref="sentinel" class="sentinel" />
     <div v-if="loading && tours.length > 0" class="loader">Загружаем ещё…</div>
-    <div v-if="!hasMore && tours.length > 0" class="end">Больше туров нет</div>
+    <div v-if="error && tours.length > 0 && !loading" class="loader" role="alert">
+      <p>{{ error }}</p><button type="button" class="trove-button" @click="$emit('retry')">Повторить загрузку</button>
+    </div>
+    <button v-else-if="hasMore && !loading && tours.length > 0" type="button" class="trove-button more-button" @click="$emit('load-more')">Показать ещё</button>
+    <div v-else-if="!hasMore && tours.length > 0 && !loading" class="end">Все найденные предложения показаны</div>
   </div>
 </template>
 
@@ -48,12 +52,12 @@ const sentinel = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
 
 function tryLoad() {
-  if (props.loading || !props.hasMore) return
+  if (props.loading || !props.hasMore || props.error || !props.tours.length) return
   emit('load-more')
 }
 
 onMounted(() => {
-  if (!sentinel.value) return
+  if (!sentinel.value || typeof IntersectionObserver === 'undefined') return
   observer = new IntersectionObserver(
     (entries) => {
       if (entries.some((e) => e.isIntersecting)) tryLoad()
@@ -65,9 +69,9 @@ onMounted(() => {
 
 onBeforeUnmount(() => observer?.disconnect())
 
-watch(() => props.tours.length, () => {
+watch(() => [props.tours.length, props.loading, props.hasMore], () => {
   nextTick(() => {
-    if (!sentinel.value) return
+    if (!sentinel.value || typeof window === 'undefined') return
     const rect = sentinel.value.getBoundingClientRect()
     if (rect.top < window.innerHeight + 400) tryLoad()
   })
@@ -79,7 +83,7 @@ watch(() => props.tours.length, () => {
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .skeleton-card { min-height: 460px; border-radius: 18px; background: linear-gradient(90deg, var(--surface-2) 25%, var(--line) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
 @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-.sentinel { height: 1px; }
+.sentinel { height: 1px; }.more-button { align-self: center; }
 .loader, .end { text-align: center; padding: 16px; color: var(--muted); font-size: 13px; }
 .state { display: grid; place-items: center; min-height: 430px; padding: 50px; text-align: center; background: var(--paper); border: 1px solid var(--line); border-radius: 18px; }
 .state-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--surface); font-weight: 900; }

@@ -7,7 +7,8 @@
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
-    "postinstall": "nuxt prepare"
+    "postinstall": "nuxt prepare",
+    "test:search": "node --test tests/catalog-query.test.mjs"
   },
   "dependencies": {
     "@lucide/vue": "^1.23.0",
@@ -29,3 +30,4 @@
   },
   "version": "2.9.0"
 }
+
