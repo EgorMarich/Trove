@@ -1,5 +1,5 @@
 import { useApi } from './useApi';
-import { computed, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 import { DATA_TOURS } from '@entities/tours/config/data'
 import type { PriceCheckResponse, Tour, TourDetailResponse, TourSearchParams, TourSearchResponse } from './../types/tours'
 
@@ -11,84 +11,86 @@ export const useTours = () => {
   const loading = ref(false)
   const error = ref<string | null>(null)
 
-  // --- пагинация ---
-  const page = ref(1)
-  const requestId = ref<number | undefined>(undefined)
-  const hasMore = ref(true)
+  const page = ref(0)
+  const hasMore = ref(false)
+  const providerStatus = ref<NonNullable<TourSearchResponse['providerStatus']>>([])
+  const limited = ref(false)
+  const expired = ref(false)
+  let searchId: string | undefined
   let lastParams: TourSearchParams | null = null
-
+  let generation = 0
+  let controller: AbortController | undefined
   const api = useApi()
 
-  async function fetchPage(isFirst: boolean) {
+  async function fetchPage(targetPage: number, version: number) {
     if (!lastParams) return
     loading.value = true
     error.value = null
+    expired.value = false
+    const request = new AbortController()
+    controller = request
     try {
       const response = await api<TourSearchResponse>('/api/tours', {
+        signal: request.signal,
         query: {
           ...lastParams,
-          page: page.value,
-          ...(requestId.value ? { requestId: requestId.value } : {}),
+          countryIds: lastParams.countryIds?.join(','),
+          meals: lastParams.meals?.join(','),
+          stars: lastParams.stars?.join(','),
+          page: targetPage,
+          searchId: targetPage > 1 ? searchId : undefined,
         },
       })
-
-      if (isFirst) {
-        tours.value = response.items
-      } else {
-        function tourKey(t: Tour) {
-          return `${t.hotel}|${t.departureDate}|${t.price}|${t.duration}`
-        }
-
-        const existing = new Set(tours.value.map(tourKey))
-        const fresh = response.items.filter((t) => !existing.has(tourKey(t)))
-        tours.value.push(...fresh)
-      }
-
+      if (version !== generation || request.signal.aborted) return
+      const incoming = Array.isArray(response.items) ? response.items : []
+      const unique = new Map((targetPage === 1 ? [] : tours.value).map(t => [t.id, t]))
+      for (const t of incoming) if (!unique.has(t.id)) unique.set(t.id, t)
+      tours.value = [...unique.values()]
       total.value = response.total
       providers.value = response.providers ?? 0
       requestedProviders.value = response.requestedProviders ?? response.providers ?? 0
-      requestId.value = response.requestId
-      hasMore.value = response.hasMore ?? response.items.length >= (response.limit || 24)
+      providerStatus.value = response.providerStatus ?? []
+      limited.value = response.limited ?? false
+      searchId = response.searchId
+      page.value = targetPage
+      hasMore.value = Boolean(response.hasMore && searchId && incoming.length)
+      if (response.providers === 0) error.value = 'Нет доступных источников. Попробуйте повторить поиск позже.'
     } catch (cause) {
-      error.value = cause instanceof Error ? cause.message : 'Не удалось загрузить предложения'
-      if (isFirst) {
-        if (import.meta.dev && useRuntimeConfig().public.useDemoFallback) {
-          tours.value = [...DATA_TOURS]
-          total.value = DATA_TOURS.length
-          providers.value = 1
-          requestedProviders.value = 1
-          hasMore.value = false
-        } else {
-          tours.value = []
-          total.value = 0
-          providers.value = 0
-          requestedProviders.value = 0
-          hasMore.value = false
-        }
-      }
+      if (version !== generation || request.signal.aborted) return
+      const failure = cause as { data?: { error?: string; code?: string }; statusCode?: number }
+      expired.value = failure.data?.code === 'SEARCH_EXPIRED' || failure.statusCode === 409
+      error.value = failure.data?.code === 'INVALID_SEARCH' ? failure.data.error || 'Проверьте параметры поиска.'
+        : expired.value ? 'Выдача устарела. Обновите поиск.'
+        : 'Не удалось загрузить предложения. Попробуйте ещё раз.'
+      // Keep existing results and the last successful page so retries never skip pages.
     } finally {
-      loading.value = false
+      if (version === generation && controller === request) loading.value = false
     }
   }
 
   const search = async (params: TourSearchParams = {}) => {
-  lastParams = params
-  page.value = 1
-  requestId.value = undefined
-  hasMore.value = true
-  await fetchPage(true)
-  if (hasMore.value) {
-    page.value += 1
-    await fetchPage(false)
+    controller?.abort()
+    const version = ++generation
+    lastParams = { ...params, page: undefined, requestId: undefined, searchId: undefined }
+    tours.value = []; total.value = 0; page.value = 0
+    providers.value = 0; requestedProviders.value = 0; providerStatus.value = []
+    hasMore.value = false; searchId = undefined; limited.value = false
+    await fetchPage(1, version)
+    return tours.value
   }
-  return tours.value
-}
 
   const loadMore = async () => {
-    if (loading.value || !hasMore.value || !lastParams) return
-    page.value += 1
-    await fetchPage(false)
+    if (loading.value || !hasMore.value || error.value || !lastParams) return
+    await fetchPage(page.value + 1, generation)
   }
+
+  const retry = async () => {
+    if (loading.value || !lastParams) return
+    if (!page.value || expired.value || !tours.value.length) return search(lastParams)
+    await fetchPage(page.value + 1, generation)
+  }
+
+  onScopeDispose(() => { generation++; controller?.abort() })
 
   const getDetail = async (id: string) => {
     try {
@@ -119,7 +121,7 @@ export const useTours = () => {
 
   return {
     tours, total, providers, requestedProviders, loading, error,
-    hasMore, page, loadMore, search,
+    hasMore, page, loadMore, search, retry, providerStatus, limited,
     getById, getDetail, checkPrice, getRedirect, featuredTours, hotTours,
   }
 }

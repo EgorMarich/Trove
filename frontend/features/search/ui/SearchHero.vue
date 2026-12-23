@@ -26,16 +26,17 @@
             <Plane :size="20" class="field-icon" />
             <span class="field-content">
               <span>Откуда</span>
-              <input ref="departureInput" v-model="form.departure" placeholder="Город вылета" :aria-invalid="Boolean(validation && !form.departure.trim())" @input="validation = ''" />
+              <input ref="departureInput" v-model="form.departure" placeholder="Город вылета" list="trove-departure-cities" :aria-invalid="Boolean(validation && !form.departure.trim())" @input="validation = ''" />
             </span>
           </label>
+          <datalist id="trove-departure-cities"><option v-for="city in DEPARTURES" :key="city" :value="city" /></datalist>
           <div ref="countryField" class="search-field country-field">
             <CountrySelect
               v-model="selectedCountryIds"
               :countries="countries"
               label="Куда"
               :placeholder="countriesLoading ? 'Загрузка…' : 'Выберите страну'"
-              :multiple="false"
+              :multiple="initial.countryIds.length > 1"
               @update:model-value="validation = ''"
             />
           </div>
@@ -75,6 +76,8 @@ import CountrySelect from '../../../shared/ui/select/CountrySelect.vue'
 import { useCountries } from '../../../composables/useCountries'
 import DateRangePicker, { type DateRangeValue } from '@shared/ui/datePicker/DateRangePicker.vue'
 import { useAnalytics } from '@composables/useAnalytics'
+import { useRoute } from 'vue-router'
+import { DEPARTURES, MAX_COUNTRIES, parseCatalogQuery } from '../../filters/model/catalogQuery'
 
 const emit = defineEmits<{
   search: [payload: {
@@ -89,7 +92,8 @@ const emit = defineEmits<{
 
 const analytics = useAnalytics()
 const { countries, load: loadCountriesList, loading: countriesLoading, error: countriesError } = useCountries()
-const selectedCountryIds = ref<number[]>([])
+const initial = parseCatalogQuery(useRoute().query)
+const selectedCountryIds = ref<number[]>(initial.countryIds)
 const validation = ref('')
 const departureInput = ref<HTMLInputElement | null>(null)
 const countryField = ref<HTMLElement | null>(null)
@@ -97,11 +101,11 @@ const mainImageFailed = ref(false)
 const sideImageFailed = ref(false)
 
 const form = reactive({
-  departure: 'Москва',
-  dateFrom: '',
-  dateTo: '',
-  adults: 2,
-  children: 0,
+  departure: initial.departure,
+  dateFrom: initial.dateFrom,
+  dateTo: initial.dateTo,
+  adults: initial.guests,
+  children: initial.children,
 })
 
 const dateRange = computed<DateRangeValue>({
@@ -123,6 +127,16 @@ const submit = () => {
     departureInput.value?.focus()
     return
   }
+  if (!DEPARTURES.some(city => city === form.departure.trim())) {
+    validation.value = 'Пока доступны вылеты из Москвы и Санкт-Петербурга.'
+    departureInput.value?.focus()
+    return
+  }
+  if (form.children > 0) {
+    validation.value = 'Поиск с детьми пока недоступен. Для расчёта цены нужно передавать возраст каждого ребёнка.'
+    return
+  }
+  if (selectedCountryIds.value.length > MAX_COUNTRIES) { validation.value = 'Выберите не более пяти стран.'; return }
   if (!selectedCountryIds.value.length) {
     validation.value = 'Выберите страну назначения.'
     countryField.value?.querySelector('button')?.focus()
@@ -265,3 +279,4 @@ h1 em { font-style: normal; color: var(--hero-accent); }
   .search-submit:active,.quick-row button:active { transform: none; }
 }
 </style>
+

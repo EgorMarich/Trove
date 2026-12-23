@@ -1,4 +1,4 @@
-export type TourMeal = 'all-inclusive' | 'breakfast' | 'half-board' | 'room-only'
+export type TourMeal = string
 export type TourBadge = 'recommended' | 'hot' | 'sale' | 'new'
 
 export interface TourFlight {
@@ -28,11 +28,12 @@ export interface NormalizedTour {
   providerOfferId: string
   title: string
   hotel: string
-  hotelId: string 
+  hotelId?: string 
   city: string
   destination: string
   countryCode: string
-  images: string[]
+  images?: string[]
+  image?: string
   rating: number
   reviews: number
   duration: number
@@ -80,6 +81,7 @@ export interface SearchParams {
   priceTo?: number
   page?: number
   requestId?: number
+  searchId?: string
   rating?: number
   duration?: 'week' | 'medium' | 'long'
   countries?: string[]
@@ -103,7 +105,7 @@ export interface TravelProvider {
   readonly capabilities: ProviderCapabilities
   readonly id: string
   readonly name: string
-  search(params: SearchParams): Promise<SearchResult> 
+  search(params: SearchParams): Promise<SearchResult | NormalizedTour[]> 
   getOffer(id: string): Promise<NormalizedTour | null>
   checkPrice(id: string): Promise<{ available: boolean; price: number; currency: NormalizedTour['currency']; checkedAt: string } | null>
 }
@@ -148,3 +150,4 @@ export interface BookingProvider {
   reconcileBooking?(providerOrderId: string): Promise<{ status: 'confirmed' | 'cancelled' | 'pending' | 'not_found'; providerRequestId?: string }>
   getBookingRedirect(offer: NormalizedTour): Promise<string | null>
 }
+
