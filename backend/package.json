@@ -24,7 +24,8 @@
     "test:real-e2e": "tsx src/integration/real-provider-e2e.ts",
     "admin:create": "tsx scripts/create-admin.ts",
     "test:cms": "tsx --test src/modules/content/__tests__/validation.test.mts",
-    "test:search": "tsx --test src/modules/search/__tests__/search.test.mts"
+    "test:search": "tsx --test src/modules/search/__tests__/search.test.mts",
+    "test:comparison": "tsx --test src/modules/comparisons/__tests__/comparison.test.mts"
   },
   "keywords": [],
   "author": "",
@@ -50,4 +51,3 @@
     "typescript": "^5.6.0"
   }
 }
-

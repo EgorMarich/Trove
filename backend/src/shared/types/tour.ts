@@ -53,6 +53,8 @@ export interface NormalizedTour {
   bookingUrl?: string
   priceUpdatedAt: string
   fullPrice?: number
+  adults?: number
+  children?: number
   description?: string
   mealDescription?: string
   roomDescription?: string
@@ -150,4 +152,5 @@ export interface BookingProvider {
   reconcileBooking?(providerOrderId: string): Promise<{ status: 'confirmed' | 'cancelled' | 'pending' | 'not_found'; providerRequestId?: string }>
   getBookingRedirect(offer: NormalizedTour): Promise<string | null>
 }
+
 

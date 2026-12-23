@@ -22,6 +22,9 @@
           <span>{{ isFavorite ? 'В избранном' : 'В избранное' }}</span>
         </button>
         <p v-if="favoriteError" class="favorite-error" role="alert">{{ favoriteError }}</p>
+        <CompareButton :selected="comparison.selected(tour.id)" :disabled="!comparison.ready.value" @toggle="comparison.addOrRemove(tour)" />
+        <NuxtLink v-if="comparison.count.value" to="/compare" class="detail-compare-link">К сравнению ({{ comparison.count.value }})</NuxtLink>
+        <p v-if="comparison.message.value" class="compare-message" aria-live="polite">{{ comparison.message.value }}</p>
       </div>
     </header>
 
@@ -192,6 +195,8 @@ import type { Tour } from '~/types/tours'
 import { useAnalytics } from '../../../composables/useAnalytics'
 import { useAuth } from '../../../composables/useAuth'
 import { usePersonalization } from '../../../composables/usePersonalization'
+import { useComparison } from '../../../composables/useComparison'
+import CompareButton from '../../../features/comparison/ui/CompareButton.vue'
 import { coordinatesValid, mealName, offerPrice, priceDate, tourPhotos, webUrl } from '../../../features/tour-detail/model/presentation'
 
 const facilityIcons: Record<string, Component> = {
@@ -220,6 +225,7 @@ const auth = useAuth()
 const api = useApi()
 const { getDetail } = useTours()
 const personalization = usePersonalization()
+const comparison = useComparison()
 
 const tour = ref<Tour | null>(null)
 const providerName = ref('Trove')
@@ -354,6 +360,9 @@ h1 { margin: 0; font-family: var(--font-display); font-size: clamp(30px,4vw,48px
 .header-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 12px; color: var(--muted); font-size: 13px; }
 .rating { display: inline-flex; align-items: center; gap: 5px; color: var(--detail-forest); font-weight: 800; background: var(--detail-accent); padding: 5px 9px; border-radius: 7px; }
 .tag { padding: 5px 8px; background: var(--detail-canvas); border-radius: 6px; color: var(--ink); }
+.favorite-area { display:grid; gap:7px; justify-items:stretch; min-width:125px; max-width:170px; }
+.detail-compare-link { color:#365b26; font-size:12px; font-weight:700; text-align:center; }
+.compare-message { margin:0; font-size:11px; color:var(--muted); }
 .favorite-detail { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .favorite-detail:hover,.favorite-detail[aria-pressed="true"] { color: var(--brand-dark); border-color: var(--brand); }
 .favorite-detail:disabled { opacity: .65; cursor: wait; }
@@ -442,7 +451,7 @@ h3 { margin: 18px 0 10px; font-size: 17px; }
   .loading-layout { grid-template-columns: 1fr; }.loading-copy { height: 200px; }
 }
 @media(max-width: 540px) {
-  .page { padding-top: 17px; }.detail-header { margin: 16px 0; gap: 7px; }.favorite-detail { width: 44px; padding: 0; }.favorite-detail span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }.favorite-error { max-width: 80px; font-size: 11px; }
+  .page { padding-top: 17px; }.detail-header { margin: 16px 0; gap: 7px; }.favorite-area { min-width:104px; max-width:110px; }.favorite-area .compare-pick { font-size:11px; padding:6px; gap:4px; }.favorite-detail { width: 44px; padding: 0; justify-self:end; }.favorite-detail span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }.favorite-error { max-width: 80px; font-size: 11px; }
   .visual { aspect-ratio: 4/3; border-radius: 12px; }.photo-nav { width: 40px; height: 40px; }.photo-nav.prev { left: 8px; }.photo-nav.next { right: 8px; }
   .thumbnails button { flex-basis: 74px; }.panel { padding: 16px; border-radius: 12px; } h2 { font-size: 21px; }.trip-grid { gap: 7px; }.trip-grid > div { padding: 10px; flex-direction: column; gap: 7px; }.rooms-grid { grid-template-columns: 1fr; }.route-line strong { font-size: 16px; }
 }
@@ -451,3 +460,4 @@ h3 { margin: 18px 0 10px; font-size: 17px; }
   .photo-nav:active { transform: translateY(-50%); }.primary:active,.favorite-detail:active { transform: none; }
 }
 </style>
+

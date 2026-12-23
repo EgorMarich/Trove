@@ -2,6 +2,7 @@ import { recordBannerEvent } from './modules/content/service'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { cors } from 'hono/cors'
+import { bodyLimit } from 'hono/body-limit'
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
 import type { SearchParams } from './shared/types/tour'
 import { providers } from './modules/providers'
@@ -42,6 +43,8 @@ import { contentEngineRoutes } from './modules/content-engine/routes'
 import { getCustomerProfile } from './modules/marketing/customer'
 import { personalizeTours, recordPersonalizationImpression } from './modules/recommendations/service'
 import { loadCountries } from './modules/providers/sletat/dict'
+import { validateOfferIds, resolveComparisonOffers, SHARE_ID } from './modules/comparisons/model'
+import { comparisonsAvailable, createComparisonShare, getComparisonShare } from './modules/comparisons/service'
 
 validateEnvironment()
 
@@ -168,6 +171,42 @@ api.get('/hotels/:hotelId/rooms', async (c) => {
     return c.json({ error: e instanceof Error ? e.message : 'rooms failed' }, 500)
   }
 })
+// A public, temporary comparison link contains only server-resolved offer snapshots.
+api.post('/comparisons', bodyLimit({ maxSize: 4096, onError: c => c.json({ error: 'INVALID_COMPARISON' }, 413) }), async c => {
+  c.header('Cache-Control', 'no-store')
+  if (!comparisonsAvailable()) return c.json({ error: 'COMPARISON_STORAGE_UNAVAILABLE' }, 503)
+  try {
+    const limited = await tooMany(c, 'comparison-create', 10, 60 * 1000)
+    if (limited) return limited
+  } catch { return c.json({ error: 'COMPARISON_STORAGE_UNAVAILABLE' }, 503) }
+  const body = await c.req.json().catch(() => null) as { ids?: unknown } | null
+  const ids = validateOfferIds(body?.ids)
+  if (!ids) return c.json({ error: 'INVALID_COMPARISON' }, 400)
+  const items = await resolveComparisonOffers(ids, providers)
+  if (!items) return c.json({ error: 'COMPARISON_OFFER_UNAVAILABLE' }, 409)
+  try {
+    const share = await createComparisonShare(items)
+    return c.json(share, 201)
+  } catch {
+    return c.json({ error: 'COMPARISON_STORAGE_UNAVAILABLE' }, 503)
+  }
+})
+api.get('/comparisons/:id', async c => {
+  c.header('Cache-Control', 'no-store')
+  const id = c.req.param('id')
+  if (!SHARE_ID.test(id)) return c.json({ error: 'COMPARISON_NOT_FOUND' }, 404)
+  if (!comparisonsAvailable()) return c.json({ error: 'COMPARISON_STORAGE_UNAVAILABLE' }, 503)
+  try {
+    const limited = await tooMany(c, 'comparison-read', 60, 60 * 1000)
+    if (limited) return limited
+    const share = await getComparisonShare(id.toLowerCase())
+    if (!share) return c.json({ error: 'COMPARISON_NOT_FOUND' }, 404)
+    return c.json(share)
+  } catch {
+    return c.json({ error: 'COMPARISON_STORAGE_UNAVAILABLE' }, 503)
+  }
+})
+
 api.get('/tours/:id/price', async (c) => { const providerId=c.req.query('provider'); const provider=providerId?providers.find((item)=>item.id===providerId):undefined; if(!provider?.capabilities.priceCheck)return c.json({error:'Price check is not supported for this provider'},400); const result=await provider.checkPrice(c.req.param('id')); if(!result)return c.json({error:'Offer not found'},404); return c.json({providerId:provider.id,...result}) })
 api.get('/tours/:id/redirect', async (c) => { const providerId=c.req.query('provider'); const provider=providerId?providers.find((item)=>item.id===providerId):undefined; if(!provider?.capabilities.redirect)return c.json({error:'Redirect is not supported for this provider'},400); const offer=await provider.getOffer(c.req.param('id')); if(!offer?.bookingUrl)return c.json({error:'Booking redirect is unavailable'},404); return c.json({providerId:provider.id,mode:'redirect',url:offer.bookingUrl}) })
 api.get('/tours/:id', async (c) => { for(const provider of providers){const offer=await provider.getOffer(c.req.param('id')); if(offer)return c.json({item:offer,provider:{id:provider.id,name:provider.name,capabilities:provider.capabilities}})} return c.json({error:'Tour not found'},404) })
@@ -263,4 +302,5 @@ api.post('/auth/reset-password',async(c)=>{const limited=await tooMany(c,'reset-
 
 export type AppType = typeof app
 export default app
+
 
