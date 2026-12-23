@@ -53,6 +53,10 @@ export interface NormalizedTour {
   bookingUrl?: string
   priceUpdatedAt: string
   fullPrice?: number
+  /** True only when a provider explicitly supplied a supported currency. */
+  priceCurrencyConfirmed?: boolean
+  adults?: number
+  children?: number
   description?: string
   mealDescription?: string
   roomDescription?: string
@@ -150,4 +154,5 @@ export interface BookingProvider {
   reconcileBooking?(providerOrderId: string): Promise<{ status: 'confirmed' | 'cancelled' | 'pending' | 'not_found'; providerRequestId?: string }>
   getBookingRedirect(offer: NormalizedTour): Promise<string | null>
 }
+
 

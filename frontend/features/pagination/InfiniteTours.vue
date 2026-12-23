@@ -1,5 +1,5 @@
 <template>
-  <div class="infinite-tours">
+  <div class="infinite-tours" :class="{ 'with-comparison': comparison.count.value > 0 }">
     <div v-if="loading && tours.length === 0" class="grid">
       <div v-for="i in 6" :key="i" class="skeleton-card" />
     </div>
@@ -12,7 +12,10 @@
     </div>
 
     <div v-else-if="tours.length" class="grid">
-      <TourCard v-for="tour in tours" :key="tour.id" :tour="tour" />
+      <div v-for="tour in tours" :key="tour.id" class="comparable-tour">
+        <TourCard :tour="tour" />
+        <CompareButton :selected="comparison.selected(tour.id)" :disabled="!comparison.ready.value" @toggle="comparison.addOrRemove(tour)" />
+      </div>
     </div>
 
     <div v-else class="state">
@@ -28,13 +31,18 @@
     </div>
     <button v-else-if="hasMore && !loading && tours.length > 0" type="button" class="trove-button more-button" @click="$emit('load-more')">Показать ещё</button>
     <div v-else-if="!hasMore && tours.length > 0 && !loading" class="end">Все найденные предложения показаны</div>
+    <ComparisonTray :items="comparison.items.value" :message="comparison.message.value" @remove="comparison.remove" @clear="comparison.clear" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import TourCard from '@entities/tours/ui/cards/TourCard.vue'
-import type { Tour } from '~/types/tours'
+import type { Tour } from '../../types/tours'
+import CompareButton from '../comparison/ui/CompareButton.vue'
+import ComparisonTray from '../comparison/ui/ComparisonTray.vue'
+import { useComparison } from '../../composables/useComparison'
+const comparison = useComparison()
 
 const props = defineProps<{
   tours: Tour[]
@@ -80,6 +88,8 @@ watch(() => [props.tours.length, props.loading, props.hasMore], () => {
 
 <style scoped lang="scss">
 .infinite-tours { display: flex; flex-direction: column; gap: 16px; }
+.with-comparison { padding-bottom: 116px; }
+.comparable-tour { display:flex; flex-direction:column; gap:6px; min-width:0; }.comparable-tour > :first-child { flex:1; }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .skeleton-card { min-height: 460px; border-radius: 18px; background: linear-gradient(90deg, var(--surface-2) 25%, var(--line) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
 @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
@@ -90,5 +100,6 @@ watch(() => [props.tours.length, props.loading, props.hasMore], () => {
 .state h2 { margin: 14px 0 5px; font-family: var(--font-display); font-size: 25px; }
 .state p { max-width: 450px; margin: 0 0 18px; color: var(--muted); font-size: 13px; }
 @media (max-width: 1050px) { .grid { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .grid { grid-template-columns: 1fr; } .with-comparison { padding-bottom: 165px; } }
 </style>
+

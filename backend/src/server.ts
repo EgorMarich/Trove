@@ -3,6 +3,7 @@ import app from './index'
 import { closeDatabase } from './infrastructure/database/client'
 import { closeRedis } from './infrastructure/redis/client'
 import { startReconciliationWorker } from './infrastructure/operations/reconciliation-worker'
+import { startRadarWorker } from './modules/radar/worker'
 import { logger } from './infrastructure/observability/logger'
 import { startMarketingAutomationWorker } from './infrastructure/operations/marketing-automation-worker'
 
@@ -12,6 +13,7 @@ const hostname = process.env.HOST || '127.0.0.1'
 const server = serve({ fetch: app.fetch, port, hostname })
 const stopReconciliationWorker = startReconciliationWorker()
 const stopMarketingAutomationWorker = startMarketingAutomationWorker()
+const stopRadarWorker = startRadarWorker()
 
 let shuttingDown = false
 async function shutdown(signal: string) {
@@ -21,6 +23,7 @@ async function shutdown(signal: string) {
   stopReconciliationWorker()
   stopMarketingAutomationWorker()
   server.close(async () => {
+    await stopRadarWorker()
     await Promise.allSettled([closeDatabase(), closeRedis()])
     process.exit(0)
   })

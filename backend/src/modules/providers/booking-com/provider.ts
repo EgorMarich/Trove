@@ -1,5 +1,6 @@
 import type { BookingProvider, BookingProviderPreview, BookingRequest, BookingResult, NormalizedTour, SearchParams, TravelProvider } from '../../../shared/types/tour'
 import { BookingComOrdersClient } from './orders'
+import { bookingCandidate, bookingDisplayPrice, currencyOf, validBookingReference, type BookingReference, type CheckedPrice } from '../../radar/model'
 
 const BASE_URL = process.env.BOOKING_API_BASE_URL || 'https://demandapi-sandbox.booking.com/3.2'
 const API_KEY = process.env.BOOKING_API_KEY
@@ -23,11 +24,42 @@ export class BookingComProvider implements TravelProvider, BookingProvider {
   readonly id='booking-com'; readonly name='Booking.com'
   readonly capabilities={search:true,priceCheck:true,booking:process.env.BOOKING_NATIVE_BOOKING_ENABLED==='true' && Boolean(API_KEY && AFFILIATE_ID),redirect:true} as const
   readonly enabled=enabled()
-  private cache=new Map<string,{offer:NormalizedTour;accommodationId:number;dateFrom:string;dateTo:string;guests:number;productId:string}>()
+  private cache=new Map<string,{offer:NormalizedTour;accommodationId:number;dateFrom:string;dateTo:string;guests:number;productId:string;radar?:BookingReference}>()
   private readonly ordersClient=new BookingComOrdersClient()
-  async search(params:SearchParams) { if(!enabled())return[]; const city=cityId(params.destination); if(!city)return[]; const dateFrom=dateOrFallback(params.dateFrom,1),dateTo=dateOrFallback(params.dateTo,4),guests=Math.max(1,Math.min(9,params.guests||2)); const body:Record<string,unknown>={booker:{country:BOOKER_COUNTRY,platform:'desktop'},checkin:dateFrom,checkout:dateTo,city,currency:CURRENCY,extras:['products','extra_charges'],guests:{number_of_adults:guests,number_of_rooms:1},rows:20}; const filters:Record<string,unknown>={}; if(params.rating)filters.rating={minimum_review_score:params.rating}; if(params.priceFrom||params.priceTo)filters.price={...(params.priceFrom?{minimum:params.priceFrom}:{}),...(params.priceTo?{maximum:params.priceTo}:{})}; if(Object.keys(filters).length)body.filters=filters; const response=await this.request('/accommodations/search',body); const offers=(Array.isArray(response?.data)?response.data:[]).map((item:any)=>toOffer(item,params)).filter(Boolean) as NormalizedTour[]; for(const offer of offers){const accommodationId=Number(offer.providerOfferId.split(':')[0]); this.cache.set(offer.id,{offer,accommodationId,dateFrom,dateTo,guests,productId:offer.providerOfferId.split(':').slice(1).join(':') || 'default'})} return offers }
+  async search(params:SearchParams) { if(!enabled())return[]; const city=cityId(params.destination); if(!city)return[]; const dateFrom=dateOrFallback(params.dateFrom,1),dateTo=dateOrFallback(params.dateTo,4),guests=Math.max(1,Math.min(9,params.guests||2)); const body:Record<string,unknown>={booker:{country:BOOKER_COUNTRY,platform:'desktop'},checkin:dateFrom,checkout:dateTo,city,currency:CURRENCY,extras:['products','extra_charges'],guests:{number_of_adults:guests,number_of_rooms:1},rows:20}; const filters:Record<string,unknown>={}; if(params.rating)filters.rating={minimum_review_score:params.rating}; if(params.priceFrom||params.priceTo)filters.price={...(params.priceFrom?{minimum:params.priceFrom}:{}),...(params.priceTo?{maximum:params.priceTo}:{})}; if(Object.keys(filters).length)body.filters=filters; const response=await this.request('/accommodations/search',body); const offers: NormalizedTour[] = []
+    for (const item of Array.isArray(response?.data) ? response.data : []) {
+      const offer = toOffer(item, { ...params, dateFrom, dateTo, guests })
+      if (!offer) continue
+      const accommodationId = Number(offer.providerOfferId.split(':')[0])
+      const productId = offer.providerOfferId.split(':').slice(1).join(':') || 'default'
+      const currency = currencyOf(CURRENCY)
+      const ref = currency ? { accommodationId, productId, checkin: dateFrom, checkout: dateTo, adults: guests, currency, bookerCountry: BOOKER_COUNTRY } : undefined
+      const price = ref && validBookingReference(ref) ? bookingDisplayPrice(item, ref, true) : undefined
+      const radar = ref && productId !== 'default' && price?.status === 'tracking' && price.amount === offer.price && offer.currency === ref.currency ? ref : undefined
+      // The persisted Radar reference must match the exact product and requested stay from this response.
+      this.cache.set(offer.id, { offer, accommodationId, dateFrom, dateTo, guests, productId, radar })
+      offers.push(offer)
+    }
+    return offers }
   async getOffer(id:string){return this.cache.get(id)?.offer||null}
   async checkPrice(id:string){const cached=this.cache.get(id); if(!cached||!enabled())return null; const response=await this.request('/accommodations/availability',{accommodation:cached.accommodationId,booker:{country:BOOKER_COUNTRY,platform:'desktop'},checkin:cached.dateFrom,checkout:cached.dateTo,currency:CURRENCY,guests:{number_of_adults:cached.guests,number_of_rooms:1},extras:['products','extra_charges']}); const item=response?.data,product=Array.isArray(item?.products)?item.products[0]:undefined,price=priceValue(product?.price||item?.price); if(!price)return{available:false,price:cached.offer.price,currency:cached.offer.currency,checkedAt:new Date().toISOString()}; return{available:true,price:Math.round(price),currency:currencyValue(item),checkedAt:new Date().toISOString()} }
+  getRadarCandidate(id: string, seenAt: string) {
+    const cached = this.cache.get(id)
+    return cached?.radar && cached.offer.priceUpdatedAt === seenAt ? bookingCandidate(cached.offer, cached.radar) : null
+  }
+
+  async checkRadarPrice(ref: BookingReference): Promise<CheckedPrice> {
+    if (!enabled() || !validBookingReference(ref)) return { status: 'error' }
+    const response = await this.request('/accommodations/availability', {
+      accommodation: ref.accommodationId,
+      booker: { country: ref.bookerCountry, platform: 'desktop' },
+      checkin: ref.checkin, checkout: ref.checkout, currency: ref.currency,
+      guests: { number_of_adults: ref.adults, number_of_rooms: 1 },
+      extras: ['products', 'extra_charges'],
+    }, AbortSignal.timeout(15_000))
+    return bookingDisplayPrice(response?.data, ref)
+  }
+
   async previewBooking(request: BookingRequest): Promise<BookingProviderPreview> {
     const cached=this.cache.get(request.offerId)
     if(!cached) throw new Error('OFFER_NOT_FOUND')
@@ -65,5 +97,5 @@ export class BookingComProvider implements TravelProvider, BookingProvider {
     return this.ordersClient.details(providerOrderId)
   }
 
-  private async request(path:string,body:Record<string,unknown>){const response=await fetch(`${BASE_URL}${path}`,{method:'POST',headers:{Authorization:`Bearer ${API_KEY}`,'Content-Type':'application/json','X-Affiliate-Id':String(AFFILIATE_ID)},body:JSON.stringify(body)}); if(!response.ok)throw new Error(`BOOKING_API_${response.status}`); return response.json() as Promise<any>}
+  private async request(path:string,body:Record<string,unknown>, signal?: AbortSignal){const response=await fetch(`${BASE_URL}${path}`,{method:'POST',headers:{Authorization:`Bearer ${API_KEY}`,'Content-Type':'application/json','X-Affiliate-Id':String(AFFILIATE_ID)},body:JSON.stringify(body), signal}); if(!response.ok)throw new Error(`BOOKING_API_${response.status}`); return response.json() as Promise<any>}
 }
