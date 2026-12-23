@@ -183,6 +183,8 @@ function mapTour(
     reasons: [],
     priceUpdatedAt: new Date().toISOString(),
     fullPrice: Number(row[IDX.fullPrice]) || undefined,
+    adults: row[IDX.adults] !== null && row[IDX.adults] !== undefined && String(row[IDX.adults]).trim() !== '' && Number.isInteger(Number(row[IDX.adults])) && Number(row[IDX.adults]) > 0 ? Number(row[IDX.adults]) : undefined,
+    children: row[IDX.kids] !== null && row[IDX.kids] !== undefined && String(row[IDX.kids]).trim() !== '' && Number.isInteger(Number(row[IDX.kids])) && Number(row[IDX.kids]) >= 0 ? Number(row[IDX.kids]) : undefined,
     description: String(row[IDX.description] ?? ''),
     mealDescription: String(row[IDX.mealDescription] ?? ''),
     roomDescription: String(row[IDX.roomDescription] ?? ''),
@@ -377,3 +379,4 @@ export class SletatProvider implements TravelProvider {
     return null
   }
 }
+

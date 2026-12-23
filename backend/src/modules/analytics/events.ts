@@ -5,6 +5,11 @@ const ALLOWED_EVENTS = new Set([
   'search_submitted',
   'offer_viewed',
   'offer_favorited',
+  'comparison_added',
+  'comparison_opened',
+  'comparison_shared',
+  'comparison_share_opened',
+  'comparison_offer_clicked',
   'checkout_started',
   'payment_started',
   'payment_returned',
@@ -22,3 +27,4 @@ export function recordAnalyticsEvent(event: string, payload: Record<string, unkn
     void query(`INSERT INTO user_activity_events(user_id,event,payload,created_at) VALUES($1,$2,$3,now())`, [context.userId, event, JSON.stringify(payload)]).catch(() => undefined)
   }
 }
+

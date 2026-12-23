@@ -5,6 +5,11 @@ const allowedEvents = new Set([
   'search_submitted',
   'offer_viewed',
   'offer_favorited',
+  'comparison_added',
+  'comparison_opened',
+  'comparison_shared',
+  'comparison_share_opened',
+  'comparison_offer_clicked',
   'checkout_started',
   'payment_started',
   'payment_returned',
@@ -28,3 +33,4 @@ export const useAnalytics = () => {
 
   return { track }
 }
+

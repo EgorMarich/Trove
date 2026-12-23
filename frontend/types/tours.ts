@@ -47,6 +47,8 @@ export interface Tour {
   bookingUrl?: string
   priceUpdatedAt: string
   fullPrice?: number
+  adults?: number
+  children?: number
   description?: string
   mealDescription?: string
   roomDescription?: string
@@ -114,4 +116,5 @@ export interface PriceCheckResponse {
   currency: Tour['currency']
   checkedAt: string
 }
+
 
