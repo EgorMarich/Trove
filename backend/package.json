@@ -26,7 +26,9 @@
     "test:cms": "tsx --test src/modules/content/__tests__/validation.test.mts",
     "test:search": "tsx --test src/modules/search/__tests__/search.test.mts",
     "test:comparison": "tsx --test src/modules/comparisons/__tests__/comparison.test.mts",
-    "test:radar": "tsx --test src/modules/radar/__tests__/radar.test.mts"
+    "test:radar": "tsx --test src/modules/radar/__tests__/radar.test.mts",
+    "test:provider-protocol": "tsx --test src/modules/providers/__tests__/protocol.test.mts",
+    "providers:check": "tsx scripts/check-providers.ts"
   },
   "keywords": [],
   "author": "",

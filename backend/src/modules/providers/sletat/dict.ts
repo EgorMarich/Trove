@@ -19,7 +19,7 @@ export function loadStars(login: string, password: string): Promise<Map<string, 
     const url = new URL(`${BASE}/GetHotelStars`)
     url.searchParams.set('login', login)
     url.searchParams.set('password', password)
-    const res = await fetch(url.toString(), { headers: HEADERS, signal: AbortSignal.timeout(20_000) })
+    const res = await fetch(url.toString(), { headers: HEADERS, signal: AbortSignal.timeout(12_000), redirect: 'error' })
     if (!res.ok) throw new Error('Sletat stars unavailable')
     const json = await res.json()
     const data = json?.GetHotelStarsResult?.Data
@@ -43,7 +43,7 @@ export function loadMeals(login: string, password: string): Promise<Map<string, 
     const url = new URL(`${BASE}/GetMeals`)
     url.searchParams.set('login', login)
     url.searchParams.set('password', password)
-    const res = await fetch(url.toString(), { headers: HEADERS, signal: AbortSignal.timeout(20_000) })
+    const res = await fetch(url.toString(), { headers: HEADERS, signal: AbortSignal.timeout(12_000), redirect: 'error' })
     if (!res.ok) throw new Error('Sletat meals unavailable')
     const json = await res.json()
     const data = json?.GetMealsResult?.Data
@@ -64,8 +64,9 @@ export function loadCountries(login: string, password: string): Promise<Map<numb
   if (!countriesCache) {
     countriesCache = (async () => {
       const url = new URL(`${BASE}/GetCountries`)
+      if (login && password) { url.searchParams.set('login', login); url.searchParams.set('password', password) }
 
-      const res = await fetch(url.toString(), { headers: HEADERS, signal: AbortSignal.timeout(20_000) })
+      const res = await fetch(url.toString(), { headers: HEADERS, signal: AbortSignal.timeout(12_000), redirect: 'error' })
       if (!res.ok) throw new Error(`Sletat GetCountries HTTP ${res.status}`)
       const json = await res.json()
       const data: Country[] = json?.GetCountriesResult?.Data

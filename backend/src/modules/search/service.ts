@@ -84,14 +84,14 @@ export async function searchTours(params: SearchParams, providerList: TravelProv
   const countries = [...new Set(params.countryIds ?? [])].slice(0, MAX_COUNTRIES)
   // Booking.com sells accommodation, not flight packages, and does not accept Sletat country IDs.
   const eligible = providerList.filter(p => p.capabilities.search && ('enabled' in p ? Boolean(p.enabled) : true)
-    && !(p.id === 'booking-com' && (countries.length > 0 || params.departure)))
+    && p.id !== 'booking-com')
   const tasks = eligible.flatMap(provider => (countries.length ? countries : [undefined]).map(countryId => ({
     provider, countryId,
   })))
   const settled = await Promise.allSettled(tasks.map(async ({ provider, countryId }) => {
     const result = await provider.search({ ...params, countryIds: countryId ? [countryId] : [], page: 1, requestId: undefined, searchId: undefined })
     // Some legacy providers return arrays rather than SearchResult.
-    const normalized = Array.isArray(result) ? { items: result, hasMore: false } : result as SearchResult
+    const normalized = Array.isArray(result) ? { items: result, hasMore: false, partial: false } : result as SearchResult
     if (!Array.isArray(normalized?.items)) throw new Error('Invalid provider response')
     // Observation hook only receives new provider results, not cached search pages.
     try { onObserved?.(provider.id, normalized.items) } catch { /* Radar must not break search */ }
@@ -100,7 +100,7 @@ export async function searchTours(params: SearchParams, providerList: TravelProv
   const providerStatus = eligible.map(provider => {
     const responses = settled.filter((_, i) => tasks[i].provider === provider)
     const successful = responses.filter(r => r.status === 'fulfilled').length
-    return { id: provider.id, name: provider.name, ok: successful > 0, partial: successful > 0 && successful < responses.length, capabilities: provider.capabilities }
+    return { id: provider.id, name: provider.name, ok: successful > 0, partial: successful > 0 && (successful < responses.length || responses.some(r => r.status === 'fulfilled' && r.value.partial)), capabilities: provider.capabilities }
   })
   const successes = settled.flatMap(r => r.status === 'fulfilled' ? [r.value] : [])
   const unique = new Map<string, NormalizedTour>()
@@ -127,7 +127,7 @@ export async function searchTours(params: SearchParams, providerList: TravelProv
   else items = rankTours(items)
 
   const searchId = randomUUID()
-  const snapshot: Snapshot = { key, items, providerStatus, expires: Date.now() + TTL_MS, limited: successes.some(r => r.hasMore) }
+  const snapshot: Snapshot = { key, items, providerStatus, expires: Date.now() + TTL_MS, limited: successes.some(r => r.hasMore || r.partial) }
   while (snapshots.size >= MAX_SNAPSHOTS) snapshots.delete(snapshots.keys().next().value!)
   snapshots.set(searchId, snapshot)
   return paginate(snapshot, searchId, page, limit)

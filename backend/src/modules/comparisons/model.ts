@@ -97,9 +97,11 @@ export function toComparisonOffer(tour: NormalizedTour): ComparisonOffer {
 export async function resolveComparisonOffers(ids: string[], providers: TravelProvider[]) {
   const items = await Promise.all(ids.map(async id => {
     for (const provider of providers) {
+      // Booking content belongs to standalone accommodation search, not cross-provider package comparison.
+      if (provider.id === 'booking-com') continue
       try {
         const offer = await provider.getOffer(id)
-        if (offer?.id === id) return toComparisonOffer(offer)
+        if (offer?.id === id && offer.inventory !== 'hotel') return toComparisonOffer(offer)
       } catch { /* another source may still have the offer */ }
     }
     return null

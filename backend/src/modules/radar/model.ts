@@ -144,8 +144,10 @@ export function bookingDisplayPrice(data: unknown, ref: BookingReference, allowM
   if (products.length !== 1) return { status: 'error' }
   const price = products[0].price
   if (!price || (price.currency !== undefined && price.currency !== ref.currency)) return { status: 'error' }
-  const amount = amountOf(price.display)
-  return amount === undefined || Math.round(amount) <= 0 ? { status: 'error' } : { status: 'tracking', amount: Math.round(amount) }
+  // Demand v3.2 returns amounts in both accommodation and requested booker currency.
+  // Do not fall back to accommodation currency, total, base or another product.
+  const amount = amountOf(typeof price.display === 'object' && price.display !== null ? price.display.booker_currency : price.display)
+  return amount === undefined ? { status: 'error' } : { status: 'tracking', amount }
 }
 
 export function dropFromAnchor(anchor: number, amount: number, threshold: number) {

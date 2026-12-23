@@ -22,7 +22,7 @@
           <span>{{ isFavorite ? 'В избранном' : 'В избранное' }}</span>
         </button>
         <p v-if="favoriteError" class="favorite-error" role="alert">{{ favoriteError }}</p>
-        <CompareButton :selected="comparison.selected(tour.id)" :disabled="!comparison.ready.value" @toggle="comparison.addOrRemove(tour)" />
+        <CompareButton v-if="tour.inventory !== 'hotel'" :selected="comparison.selected(tour.id)" :disabled="!comparison.ready.value" @toggle="comparison.addOrRemove(tour)" />
         <NuxtLink v-if="comparison.count.value" to="/compare" class="detail-compare-link">К сравнению ({{ comparison.count.value }})</NuxtLink>
         <p v-if="comparison.message.value" class="compare-message" aria-live="polite">{{ comparison.message.value }}</p>
       </div>
@@ -58,11 +58,12 @@
             <span v-if="updatedLabel" class="updated">Обновлено {{ updatedLabel }}</span>
           </div>
           <dl class="booking-summary">
-            <div v-if="tour.departureDate"><dt>Вылет</dt><dd>{{ tour.departureDate }}</dd></div>
+            <div v-if="tour.departureDate"><dt>{{ tour.inventory === 'hotel' ? 'Заезд' : 'Вылет' }}</dt><dd>{{ tour.departureDate }}</dd></div>
             <div v-if="tour.duration > 0"><dt>Длительность</dt><dd>{{ tour.duration }} ноч.</dd></div>
             <div v-if="meal"><dt>Питание</dt><dd>{{ meal }}</dd></div>
             <div v-if="tour.room"><dt>Размещение</dt><dd>{{ tour.room }}</dd></div>
             <div><dt>Источник</dt><dd>{{ providerName }}</dd></div>
+            <div v-if="tour.operator"><dt>Туроператор</dt><dd>{{ tour.operator }}</dd></div>
           </dl>
           <a v-if="bookingUrl" :href="bookingUrl" target="_blank" rel="noopener noreferrer" class="primary">Перейти к оператору <ArrowUpRight :size="19" /></a>
           <button v-else type="button" class="primary" disabled>Бронирование недоступно</button>
@@ -77,10 +78,10 @@
 
       <div class="detail-main">
         <section class="panel">
-          <h2>О туре</h2>
+          <h2>{{ tour.inventory === 'hotel' ? 'О проживании' : 'О туре' }}</h2>
           <div class="trip-grid">
-            <div><CalendarDays :size="21" /><div><span>Дата вылета</span><strong>{{ tour.departureDate || 'Уточняется' }}</strong></div></div>
-            <div><Plane :size="21" /><div><span>Откуда</span><strong>{{ tour.departure || 'Уточняется' }}</strong></div></div>
+            <div><CalendarDays :size="21" /><div><span>{{ tour.inventory === 'hotel' ? 'Дата заезда' : 'Дата вылета' }}</span><strong>{{ tour.departureDate || 'Уточняется' }}</strong></div></div>
+            <div v-if="tour.inventory !== 'hotel'"><Plane :size="21" /><div><span>Откуда</span><strong>{{ tour.departure || 'Уточняется' }}</strong></div></div>
             <div><Clock :size="21" /><div><span>Длительность</span><strong>{{ tour.duration > 0 ? `${tour.duration} ноч.` : 'Уточняется' }}</strong></div></div>
             <div><Utensils :size="21" /><div><span>Питание</span><strong>{{ meal || 'Уточняется' }}</strong></div></div>
             <div v-if="tour.room"><BedDouble :size="21" /><div><span>Номер и размещение</span><strong>{{ tour.room }}</strong></div></div>
@@ -93,6 +94,28 @@
           <div v-if="tour.services?.length || tour.tourFlags?.length" class="chips">
             <span v-for="service in tour.services" :key="'service-' + service" class="chip"><Check :size="14" /> {{ service }}</span>
             <span v-for="flag in tour.tourFlags" :key="'flag-' + flag" class="chip chip--flag">{{ flag }}</span>
+          </div>
+        </section>
+
+        <section v-if="detailsEnabled" class="panel">
+          <h2>Актуальные условия тура</h2>
+          <p>Запросим данные непосредственно у туроператора. Цена и наличие могут измениться перед бронированием.</p>
+          <button class="link-btn" type="button" :disabled="detailsLoading" @click="loadOfferDetails">{{ detailsLoading ? 'Проверяем…' : 'Уточнить цену и условия' }}</button>
+          <p v-if="detailsError" role="alert">{{ detailsError }}</p>
+          <div v-if="offerDetails" aria-live="polite">
+            <p v-if="offerDetails.status === 'pending'">Оператор ещё обрабатывает запрос. Повторите проверку позже.</p>
+            <p v-else-if="offerDetails.status === 'unavailable'">Предложение недоступно по данным оператора.</p>
+            <p v-else-if="offerDetails.status === 'error'">Оператор не подтвердил данные. Попробуйте позже.</p>
+            <template v-else>
+              <p v-if="offerDetails.quote"><strong>Цена по последней проверке: {{ offerDetails.quote.amount.toLocaleString('ru-RU', { style: 'currency', currency: offerDetails.quote.currency }) }}</strong></p>
+              <p v-if="offerDetails.operator">Туроператор: {{ offerDetails.operator }}</p>
+              <p v-if="offerDetails.tourName">{{ offerDetails.tourName }}</p>
+              <p v-if="offerDetails.hotelAvailability === 'available'">Наличие номера: доступен</p>
+              <p v-else-if="offerDetails.hotelAvailability === 'on_request'">Номер по запросу</p>
+              <p v-if="offerDetails.transportIncluded !== undefined">Перевозка: {{ offerDetails.transportIncluded ? 'включена' : 'не включена' }}</p>
+              <ul v-if="offerDetails.services?.length"><li v-for="(service, index) in offerDetails.services" :key="index">{{ service.name }}</li></ul>
+              <p v-if="!offerDetails.quote">Уточнённая цена не предоставлена.</p>
+            </template>
           </div>
         </section>
 
@@ -115,7 +138,7 @@
           </template>
         </section>
 
-        <section v-if="tour.departure || tour.destination" class="panel route-card">
+        <section v-if="tour.inventory !== 'hotel' && (tour.departure || tour.destination)" class="panel route-card">
           <h2>Маршрут</h2>
           <div class="route-line">
             <div><span>Откуда</span><strong>{{ tour.departure || 'Уточняется' }}</strong></div>
@@ -192,7 +215,7 @@ import {
 import { badgeLabel } from '@entities/tours/model/tour'
 import { useTours } from '@composables/useTours'
 import { useApi } from '@composables/useApi'
-import type { Tour } from '~/types/tours'
+import type { Tour, OfferDetails } from '~/types/tours'
 import { useAnalytics } from '../../../composables/useAnalytics'
 import { useAuth } from '../../../composables/useAuth'
 import { usePersonalization } from '../../../composables/usePersonalization'
@@ -232,6 +255,10 @@ const comparison = useComparison()
 const tour = ref<Tour | null>(null)
 const providerName = ref('Trove')
 const providerId = ref('')
+const detailsEnabled = ref(false)
+const offerDetails = ref<OfferDetails | null>(null)
+const detailsLoading = ref(false)
+const detailsError = ref('')
 const loading = ref(true)
 const activeIndex = ref(0)
 const failedImages = ref<string[]>([])
@@ -286,6 +313,22 @@ const loadRooms = async () => {
   }
 }
 
+const loadOfferDetails = async () => {
+  if (!tour.value || detailsLoading.value) return
+  const version = requestVersion
+  detailsLoading.value = true
+  detailsError.value = ''
+  offerDetails.value = null
+  try {
+    const result = await api<OfferDetails>(`/api/tours/${encodeURIComponent(tour.value.id)}/details`, { method: 'POST', query: { provider: providerId.value } })
+    if (version === requestVersion) offerDetails.value = result
+  } catch {
+    if (version === requestVersion) detailsError.value = 'Не удалось уточнить условия. Возможно, предложение устарело — обновите поиск.'
+  } finally {
+    if (version === requestVersion) detailsLoading.value = false
+  }
+}
+
 const toggleFavorite = async () => {
   const id = tour.value?.id
   const version = requestVersion
@@ -314,6 +357,10 @@ const loadTour = async () => {
   tour.value = null
   providerName.value = 'Trove'
   providerId.value = ''
+  detailsEnabled.value = false
+  offerDetails.value = null
+  detailsLoading.value = false
+  detailsError.value = ''
   activeIndex.value = 0
   failedImages.value = []
   descExpanded.value = false
@@ -327,6 +374,7 @@ const loadTour = async () => {
     if (version !== requestVersion || !detail?.item) return
     tour.value = detail.item
     providerId.value = detail.provider.id
+    detailsEnabled.value = detail.provider.capabilities.details === true
     providerName.value = detail.provider.name
     void analytics.track('offer_viewed', { offerId: id })
     void personalization.addViewed(detail.item.id)
