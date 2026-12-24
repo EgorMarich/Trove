@@ -55,3 +55,25 @@ export function coordinatesValid(lat: unknown, lon: unknown): boolean {
     && Number.isFinite(lat) && Number.isFinite(lon)
     && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
 }
+
+// Keep navigation stable when images are removed after a failed request.
+export function galleryIndex(index: number, delta: number, count: number): number {
+  return count > 0 ? ((index + delta) % count + count) % count : 0
+}
+
+export function swipeDirection(dx: number, dy: number): -1 | 0 | 1 {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return 0
+  return dx < 0 ? 1 : -1
+}
+
+export function checkedQuote(details: { status?: string; checkedAt?: string; quote?: { amount: number; currency: string } } | null) {
+  const quote = details?.quote
+  if (details?.status !== 'observed' || !quote || !Number.isFinite(quote.amount) || quote.amount <= 0 || !/^[A-Z]{3}$/.test(quote.currency)) return null
+  return { label: offerPrice(undefined, quote.amount, quote.currency).label, checkedAt: priceDate(details.checkedAt) }
+}
+
+export function guestLabel(adults: unknown, children: unknown): string {
+  if (typeof adults !== 'number' || !Number.isInteger(adults) || adults < 1) return ''
+  const knownChildren = typeof children === 'number' && Number.isInteger(children) && children >= 0
+  return adults + ' взр.' + (knownChildren && children > 0 ? ', ' + children + ' дет.' : '')
+}

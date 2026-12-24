@@ -9,29 +9,49 @@
       </button>
       <p class="note">Откроется общий поиск пакетных туров. Наличие именно этого предложения и его цена не гарантированы. Trove может получить комиссию за заказ у партнёра.</p>
     </template>
-    <button v-else type="button" class="partner-button" disabled>{{ loading ? 'Проверяем партнёров…' : 'Бронирование недоступно' }}</button>
+    <button v-else-if="loading" type="button" class="partner-button" disabled>Проверяем партнёров…</button>
+    <button v-else-if="error" type="button" class="partner-button" @click="loadPartners">Повторить проверку</button>
+    <button v-else type="button" class="partner-button" disabled>Партнёрский поиск недоступен</button>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
   </section>
 </template>
 <script setup lang="ts">
 import { ArrowUpRight } from '@lucide/vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useApi } from '../../../composables/useApi'
 import { useCommerceAttribution } from '../../../composables/useCommerceAttribution'
 
 const props = defineProps<{ offerId: string }>()
+const emit = defineEmits<{ availability: [available: boolean] }>()
 const api = useApi()
 const route = useRoute()
+const initialRoute = route.params.id
 const attribution = useCommerceAttribution()
 const partners = ref<Array<{ id: string; name: string }>>([])
 const loading = ref(true)
 const pending = ref('')
 const error = ref('')
-onMounted(async () => {
-  attribution.capture(route.query)
-  try { partners.value = (await api<{ items: typeof partners.value }>('/api/commerce/partners')).items }
-  catch { error.value = 'Не удалось проверить доступность партнёров.' }
-  finally { loading.value = false }
-})
+let disposed = false
+async function loadPartners() {
+  loading.value = true
+  error.value = ''
+  partners.value = []
+  emit('availability', false)
+  try {
+    const result = await api<{ items: typeof partners.value }>('/api/commerce/partners')
+    if (disposed) return
+    partners.value = Array.isArray(result.items) ? result.items.filter(item => item?.id && item?.name) : []
+  } catch {
+    if (!disposed) error.value = 'Не удалось проверить доступность партнёров.'
+  } finally {
+    if (!disposed) {
+      loading.value = false
+      emit('availability', partners.value.length > 0)
+    }
+  }
+}
+onMounted(() => { attribution.capture(route.query); void loadPartners() })
+onBeforeUnmount(() => { disposed = true })
 async function go(partnerId: string) {
   if (pending.value) return
   pending.value = partnerId
@@ -41,14 +61,15 @@ async function go(partnerId: string) {
     const result = await api<{ url: string; clickId: string; mode: string }>('/api/commerce/clicks', {
       method: 'POST', body: { partnerId, offerId: props.offerId, attribution: attribution.attribution.value },
     })
+    if (disposed || route.params.id !== initialRoute) return
     const url = new URL(result.url)
     if (result.mode !== 'partner-search' || url.protocol !== 'https:' || url.host !== 'tp.st'
       || url.username || url.password || url.hash || !/^trv_[a-f0-9]{32}$/.test(result.clickId)
       || url.searchParams.get('sub_id') !== result.clickId) throw new Error('INVALID_LINK')
     window.location.assign(url.toString())
   } catch {
-    error.value = 'Переход сейчас недоступен. Попробуйте ещё раз или обновите предложение.'
-  } finally { pending.value = '' }
+    if (!disposed) error.value = 'Переход сейчас недоступен. Попробуйте ещё раз или обновите предложение.'
+  } finally { if (!disposed) pending.value = '' }
 }
 </script>
 <style scoped lang="scss">
@@ -61,5 +82,5 @@ async function go(partnerId: string) {
 .partner-button:disabled { background: var(--detail-canvas); color: var(--muted); border-color: var(--line); cursor: not-allowed; }
 .note, .error { font-size: 12px; line-height: 1.5; margin: 2px 0 0; color: var(--muted); }
 .error { color: #b42318; }
-@media (prefers-reduced-motion: reduce) { .partner-button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .partner-button { transition: none; }.partner-button:active:not(:disabled) { transform: none; } }
 </style>
