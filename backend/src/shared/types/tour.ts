@@ -14,6 +14,8 @@ export interface SearchResult {
   requestId: number
   page: number
   hasMore: boolean
+  /** Provider returned an incomplete search, including timed-out operators. */
+  partial?: boolean
 }
 
 export interface HotelFacilitiesData {
@@ -26,6 +28,8 @@ export interface NormalizedTour {
   id: string
   provider: string
   providerOfferId: string
+  inventory?: 'package' | 'hotel'
+  operator?: string
   title: string
   hotel: string
   hotelId?: string 
@@ -98,11 +102,23 @@ export interface SearchParams {
   cities?: number[]
 }
 
+export interface OfferDetails {
+  status: 'observed' | 'pending' | 'unavailable' | 'error'
+  checkedAt: string
+  quote?: { amount: number; currency: NormalizedTour['currency'] }
+  operator?: string
+  tourName?: string
+  hotelAvailability?: 'available' | 'unavailable' | 'on_request'
+  transportIncluded?: boolean
+  services?: Array<{ name: string }>
+}
+
 export interface ProviderCapabilities {
   search: boolean
   priceCheck: boolean
   booking: boolean
   redirect: boolean
+  details?: boolean
 }
 
 export interface TravelProvider {
@@ -111,6 +127,7 @@ export interface TravelProvider {
   readonly name: string
   search(params: SearchParams): Promise<SearchResult | NormalizedTour[]> 
   getOffer(id: string): Promise<NormalizedTour | null>
+  getDetails?(id: string): Promise<OfferDetails | null>
   checkPrice(id: string): Promise<{ available: boolean; price: number; currency: NormalizedTour['currency']; checkedAt: string } | null>
 }
 

@@ -164,7 +164,32 @@ api.get('/countries', async (c) => {
     return c.json({ error: e instanceof Error ? e.message : 'Не удалось загрузить страны' }, 500)
   }
 })
+// Hotel-only offers are deliberately separate from package-tour comparison.
+api.get('/hotels/search', async c => {
+  c.header('Cache-Control', 'no-store')
+  const limited = await tooMany(c, 'hotel-search', 10, 60_000)
+  if (limited) return limited
+  const provider = providers.find(p => p.id === 'booking-com')
+  if (!provider || !('enabled' in provider) || !provider.enabled) return c.json({ error: 'BOOKING_NOT_CONFIGURED' }, 503)
+  const destination = c.req.query('destination')?.trim()
+  const dateFrom = c.req.query('dateFrom'), dateTo = c.req.query('dateTo')
+  const guests = Number(c.req.query('guests') ?? 2)
+  if (!destination || destination.length > 120 || !dateFrom || !dateTo || !Number.isInteger(guests) || guests < 1 || guests > 9)
+    return c.json({ error: 'INVALID_HOTEL_SEARCH' }, 400)
+  try {
+    const result = await provider.search({ destination, dateFrom, dateTo, guests })
+    const items = Array.isArray(result) ? result : result.items
+    return c.json({ items, total: items.length, inventory: 'hotel', limited: true })
+  } catch (error) {
+    const code = error instanceof Error ? error.message : ''
+    if (code === 'BOOKING_CITY_NOT_MAPPED' || code === 'BOOKING_INVALID_STAY') return c.json({ error: code }, 400)
+    return c.json({ error: 'BOOKING_SEARCH_UNAVAILABLE' }, 502)
+  }
+})
 api.get('/hotels/:hotelId/rooms', async (c) => {
+  const limited = await tooMany(c, 'hotel-rooms', 30, 60_000)
+  if (limited) return limited
+  if (!/^\d{1,15}$/.test(c.req.param('hotelId'))) return c.json({ error: 'INVALID_HOTEL_ID' }, 400)
   const provider = providers.find((p) => p.id === 'sletat') as any
   if (!provider?.getHotelRooms) return c.json({ error: 'Provider does not support rooms' }, 400)
   try {
@@ -210,7 +235,20 @@ api.get('/comparisons/:id', async c => {
   }
 })
 
-api.get('/tours/:id/price', async (c) => { const providerId=c.req.query('provider'); const provider=providerId?providers.find((item)=>item.id===providerId):undefined; if(!provider?.capabilities.priceCheck)return c.json({error:'Price check is not supported for this provider'},400); const result=await provider.checkPrice(c.req.param('id')); if(!result)return c.json({error:'Offer not found'},404); return c.json({providerId:provider.id,...result}) })
+api.post('/tours/:id/details', async c => {
+  c.header('Cache-Control', 'no-store')
+  if (!OFFER_ID.test(c.req.param('id'))) return c.json({ error: 'INVALID_OFFER_ID' }, 400)
+  const limited = await tooMany(c, 'offer-details', 6, 60_000)
+  if (limited) return limited
+  const provider = providers.find(p => p.id === c.req.query('provider'))
+  if (!provider?.capabilities.details || !provider.getDetails) return c.json({ error: 'DETAILS_NOT_CONFIGURED' }, 503)
+  try {
+    const details = await provider.getDetails(c.req.param('id'))
+    if (!details) return c.json({ error: 'OFFER_REFERENCE_EXPIRED' }, 404)
+    return c.json(details)
+  } catch { return c.json({ error: 'DETAILS_TEMPORARILY_UNAVAILABLE' }, 502) }
+})
+api.get('/tours/:id/price', async (c) => { const providerId=c.req.query('provider'); const provider=providerId?providers.find((item)=>item.id===providerId):undefined; if(!provider?.capabilities.priceCheck)return c.json({error:'Price check is not supported for this provider'},400); const limited=await tooMany(c,'price-check',10,60_000); if(limited)return limited; const result=await provider.checkPrice(c.req.param('id')).catch(()=>null); if(!result)return c.json({error:'Offer not found'},404); return c.json({providerId:provider.id,...result}) })
 api.get('/tours/:id/redirect', async (c) => { const providerId=c.req.query('provider'); const provider=providerId?providers.find((item)=>item.id===providerId):undefined; if(!provider?.capabilities.redirect)return c.json({error:'Redirect is not supported for this provider'},400); const offer=await provider.getOffer(c.req.param('id')); if(!offer?.bookingUrl)return c.json({error:'Booking redirect is unavailable'},404); return c.json({providerId:provider.id,mode:'redirect',url:offer.bookingUrl}) })
 api.get('/tours/:id', async (c) => { for(const provider of providers){const offer=await provider.getOffer(c.req.param('id')); if(offer)return c.json({item:offer,provider:{id:provider.id,name:provider.name,capabilities:provider.capabilities}})} return c.json({error:'Tour not found'},404) })
 

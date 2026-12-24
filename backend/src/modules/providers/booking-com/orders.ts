@@ -1,4 +1,5 @@
 import type { BookingProviderPreview, NormalizedTour } from '../../../shared/types/tour'
+import { bookingConfig } from './config'
 import { FetchBookingComTransport, type BookingComTransport } from './transport'
 
 export interface BookingComOrderPreviewInput {
@@ -59,7 +60,7 @@ export class BookingComOrdersClient {
   }
 
   get enabled() {
-    return process.env.BOOKING_NATIVE_BOOKING_ENABLED === 'true' && Boolean(this.apiKey && this.affiliateId)
+    return bookingConfig().nativeBooking
   }
 
   async preview(input: BookingComOrderPreviewInput): Promise<BookingComOrderPreview> {
@@ -154,9 +155,8 @@ export class BookingComOrdersClient {
       'X-Affiliate-Id': String(this.affiliateId),
     })
     if (!response.ok) {
-      const text = await response.text().catch(() => '')
       const requestId = response.requestId ? `:request_id=${response.requestId}` : ''
-      throw new Error(`BOOKING_API_${response.status}${requestId}${text ? `:${text.slice(0, 180)}` : ''}`)
+      throw new Error(`BOOKING_API_${response.status}${requestId}`)
     }
     const payload = await response.json() as Record<string, unknown>
     if (response.requestId && !payload.request_id) payload.request_id = response.requestId

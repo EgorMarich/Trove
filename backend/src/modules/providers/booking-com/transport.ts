@@ -25,6 +25,7 @@ export class FetchBookingComTransport implements BookingComTransport {
         headers,
         body: JSON.stringify(body),
         signal: controller.signal,
+        redirect: 'error',
       })
       return {
         ok: response.ok,

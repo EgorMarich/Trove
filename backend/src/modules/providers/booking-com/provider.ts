@@ -2,61 +2,120 @@ import type { BookingProvider, BookingProviderPreview, BookingRequest, BookingRe
 import { BookingComOrdersClient } from './orders'
 import { bookingCandidate, bookingDisplayPrice, currencyOf, validBookingReference, type BookingReference, type CheckedPrice } from '../../radar/model'
 
-const BASE_URL = process.env.BOOKING_API_BASE_URL || 'https://demandapi-sandbox.booking.com/3.2'
-const API_KEY = process.env.BOOKING_API_KEY
-const AFFILIATE_ID = process.env.BOOKING_AFFILIATE_ID
-const BOOKER_COUNTRY = (process.env.BOOKING_BOOKER_COUNTRY || 'ru').toLowerCase()
-const CURRENCY = (process.env.BOOKING_CURRENCY || 'EUR').toUpperCase()
-const DEFAULT_CITY_ID = Number(process.env.BOOKING_DEFAULT_CITY_ID || '')
+import { createHash } from 'node:crypto'
+import { OfferCache } from '../offer-cache'
+import { bookingConfig } from './config'
+import { travelDate } from '../../radar/model'
 
-function enabled() { return Boolean(API_KEY && AFFILIATE_ID) }
-export function bookingComConfigured() { return enabled() }
-export function bookingComNativeBookingConfigured() { return enabled() && process.env.BOOKING_NATIVE_BOOKING_ENABLED === 'true' }
-function cityMap(): Record<string, number> { try { const parsed=JSON.parse(process.env.BOOKING_CITY_MAP_JSON||'{}') as Record<string,unknown>; return Object.fromEntries(Object.entries(parsed).filter(([,v])=>Number.isInteger(Number(v))).map(([k,v])=>[k.toLowerCase(),Number(v)])) } catch { return {} } }
-function dateOrFallback(value:string|undefined, days:number) { if(value&&/^\d{4}-\d{2}-\d{2}$/.test(value)) return value; const d=new Date(); d.setDate(d.getDate()+days); return d.toISOString().slice(0,10) }
-function cityId(destination?:string) { if(destination){const id=cityMap()[destination.trim().toLowerCase()]; if(id)return id} return Number.isInteger(DEFAULT_CITY_ID)?DEFAULT_CITY_ID:undefined }
-function priceValue(value:unknown) { if(typeof value==='number'&&Number.isFinite(value))return value; if(value&&typeof value==='object'){const o=value as Record<string,unknown>; for(const key of ['display','total','book','base'])if(typeof o[key]==='number')return o[key] as number} return 0 }
-function currencyValue(item:any):NormalizedTour['currency'] { const c=typeof item?.currency==='string'?item.currency:item?.currency?.booker||item?.currency?.accommodation||CURRENCY; return c==='RUB'||c==='USD'?c:'EUR' }
-function mealValue(product:any):NormalizedTour['meal'] { const p=String(product?.policies?.meal_plan?.plan||'').toLowerCase(); if(p.includes('all'))return'all-inclusive'; if(p.includes('breakfast'))return'breakfast'; if(p.includes('half'))return'half-board'; return'room-only' }
-function toOffer(item:any,params:SearchParams):NormalizedTour|null { const id=String(item?.id??''); const product=Array.isArray(item?.products)?item.products[0]:undefined; const price=priceValue(product?.price||item?.price); if(!id||!price)return null; const from=dateOrFallback(params.dateFrom,1),to=dateOrFallback(params.dateTo,4); const nights=Math.max(1,Math.round((new Date(to).getTime()-new Date(from).getTime())/86400000)); const rating=Number(item?.review_score??item?.rating??0); const title=String(item?.name||item?.hotel_name||`Booking.com accommodation ${id}`); const url=item?.url?.web||item?.url||item?.deep_link_url; const pid=product?.id?String(product.id):'default'; return { id:`booking-${id}-${pid.replace(/[^a-zA-Z0-9_-]/g,'-')}`, provider:'Booking.com', providerOfferId:product?.id?`${id}:${pid}`:id, title, hotel:title, city:params.destination||'Booking.com', destination:params.destination||'Booking.com', countryCode:'XX', image:item?.photo?.url||item?.photos?.[0]?.url||'https://images.unsplash.com/photo-1564501049412-61c2a3083791?auto=format&fit=crop&w=1200&q=85', rating:rating>10?rating/10:rating, reviews:Number(item?.review_count||item?.reviews||0), duration:nights, departureDate:from, departure:'Отель', price:Math.round(price), currency:currencyValue(item), meal:mealValue(product), room:String(product?.room?.name||product?.room||'Доступный номер'), flight:{departureAirport:'—',departureTime:'—',arrivalAirport:'—',arrivalTime:'—',direct:true}, badge:'new', tags:['Booking.com','Отель'], troveScore:Math.max(50,Math.min(96,Math.round((rating||5)*10))), reasons:['Актуальная цена из Booking.com',product?.policies?.cancellation?.free_cancellation_until?'Есть бесплатная отмена':'Условия отмены доступны перед бронированием'], sourceUrl:url, bookingUrl:url, priceUpdatedAt:new Date().toISOString() } }
+export function bookingComConfigured() { return bookingConfig().configured }
+export function bookingComNativeBookingConfigured() { return bookingConfig().nativeBooking }
+
+function localized(value: any): string {
+  if (typeof value === 'string') return value
+  return value?.['ru'] || value?.['ru-ru'] || value?.['en-gb'] || value?.['en-us'] || ''
+}
+function httpsUrl(value: unknown) {
+  if (typeof value !== 'string') return undefined
+  try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined } catch { return undefined }
+}
+function mealValue(product: any): string {
+  const plan = String(product?.policies?.meal_plan?.plan || '').toLowerCase()
+  return ({ no_plan: 'RO', breakfast: 'BB', half_board: 'HB', full_board: 'FB', all_inclusive: 'AI' } as Record<string,string>)[plan] || ''
+}
+function propertyPhotos(property: any): string[] {
+  return Array.isArray(property?.photos) ? property.photos.flatMap((photo: any) => {
+    const url = httpsUrl(photo?.url?.large || photo?.url?.standard || photo?.url?.original || photo?.url)
+    return url ? [url] : []
+  }).slice(0, 20) : []
+}
+type CachedOffer = { offer: NormalizedTour; accommodationId: number; dateFrom: string; dateTo: string; guests: number; productId: string; radar: BookingReference }
 
 export class BookingComProvider implements TravelProvider, BookingProvider {
-  readonly id='booking-com'; readonly name='Booking.com'
-  readonly capabilities={search:true,priceCheck:true,booking:process.env.BOOKING_NATIVE_BOOKING_ENABLED==='true' && Boolean(API_KEY && AFFILIATE_ID),redirect:true} as const
-  readonly enabled=enabled()
-  private cache=new Map<string,{offer:NormalizedTour;accommodationId:number;dateFrom:string;dateTo:string;guests:number;productId:string;radar?:BookingReference}>()
-  private readonly ordersClient=new BookingComOrdersClient()
-  async search(params:SearchParams) { if(!enabled())return[]; const city=cityId(params.destination); if(!city)return[]; const dateFrom=dateOrFallback(params.dateFrom,1),dateTo=dateOrFallback(params.dateTo,4),guests=Math.max(1,Math.min(9,params.guests||2)); const body:Record<string,unknown>={booker:{country:BOOKER_COUNTRY,platform:'desktop'},checkin:dateFrom,checkout:dateTo,city,currency:CURRENCY,extras:['products','extra_charges'],guests:{number_of_adults:guests,number_of_rooms:1},rows:20}; const filters:Record<string,unknown>={}; if(params.rating)filters.rating={minimum_review_score:params.rating}; if(params.priceFrom||params.priceTo)filters.price={...(params.priceFrom?{minimum:params.priceFrom}:{}),...(params.priceTo?{maximum:params.priceTo}:{})}; if(Object.keys(filters).length)body.filters=filters; const response=await this.request('/accommodations/search',body); const offers: NormalizedTour[] = []
-    for (const item of Array.isArray(response?.data) ? response.data : []) {
-      const offer = toOffer(item, { ...params, dateFrom, dateTo, guests })
-      if (!offer) continue
-      const accommodationId = Number(offer.providerOfferId.split(':')[0])
-      const productId = offer.providerOfferId.split(':').slice(1).join(':') || 'default'
-      const currency = currencyOf(CURRENCY)
-      const ref = currency ? { accommodationId, productId, checkin: dateFrom, checkout: dateTo, adults: guests, currency, bookerCountry: BOOKER_COUNTRY } : undefined
-      const price = ref && validBookingReference(ref) ? bookingDisplayPrice(item, ref, true) : undefined
-      const radar = ref && productId !== 'default' && price?.status === 'tracking' && price.amount === offer.price && offer.currency === ref.currency ? ref : undefined
-      // The persisted Radar reference must match the exact product and requested stay from this response.
-      this.cache.set(offer.id, { offer, accommodationId, dateFrom, dateTo, guests, productId, radar })
-      offers.push(offer)
+  readonly id = 'booking-com'
+  readonly name = 'Booking.com'
+  get enabled() { return bookingComConfigured() }
+  get capabilities() { return { search: true, priceCheck: true, booking: bookingComNativeBookingConfigured(), redirect: true } }
+  private readonly cache = new OfferCache<CachedOffer>()
+  private readonly ordersClient = new BookingComOrdersClient()
+
+  async search(params: SearchParams): Promise<NormalizedTour[]> {
+    const cfg = bookingConfig()
+    if (!cfg.configured) throw new Error('BOOKING_NOT_CONFIGURED')
+    const city = cfg.cityId(params.destination)
+    if (!city) throw new Error('BOOKING_CITY_NOT_MAPPED')
+    const dateFrom = travelDate(params.dateFrom), dateTo = travelDate(params.dateTo)
+    const guests = params.guests ?? 2
+    const currency = currencyOf(cfg.currency)!
+    if (!dateFrom || !dateTo || dateFrom < new Date().toISOString().slice(0,10) || dateTo <= dateFrom || !Number.isInteger(guests) || guests < 1 || guests > 9) throw new Error('BOOKING_INVALID_STAY')
+    const response = await this.request('/accommodations/search', {
+      booker: { country: cfg.bookerCountry, platform: 'desktop' }, checkin: dateFrom, checkout: dateTo,
+      city, currency, extras: ['products', 'extra_charges'], guests: { number_of_adults: guests, number_of_rooms: 1 }, rows: 20,
+    })
+    if (!Array.isArray(response?.data)) throw new Error('BOOKING_INVALID_SEARCH_RESPONSE')
+    const ids = [...new Set<number>(response.data.map((item: any) => Number(item?.id)).filter((id: number) => Number.isSafeInteger(id) && id > 0))]
+    if (!ids.length) return []
+    // Fetch property content separately; search supplies inventory/pricing, not names and photos.
+    const details = await this.request('/accommodations/details', { accommodations: ids, extras: ['description', 'photos', 'rooms'], languages: ['ru', 'en-gb'] })
+    if (!Array.isArray(details?.data)) throw new Error('BOOKING_INVALID_DETAILS_RESPONSE')
+    const properties = new Map<number, any>(details.data.map((property: any) => [Number(property.id), property]))
+    const offers: NormalizedTour[] = []
+    for (const item of response.data) {
+      const accommodationId = Number(item?.id), property = properties.get(accommodationId)
+      const title = localized(property?.name)
+      if (!title || !Array.isArray(item?.products)) continue
+      for (const product of item.products) {
+        if (product.inventory?.type === 'net') continue // Net rates require a different commercial/pricing flow.
+        const productId = typeof product.id === 'string' ? product.id : ''
+        const ref: BookingReference = { accommodationId, productId, checkin: dateFrom, checkout: dateTo, adults: guests, currency, bookerCountry: cfg.bookerCountry }
+        if (!validBookingReference(ref)) continue
+        // One room must cover the complete requested party; no partial product quote.
+        if (product.number_of_adults !== guests || (Array.isArray(product.children) && product.children.length)) continue
+        const quote = bookingDisplayPrice(item, ref)
+        if (quote.status !== 'tracking') continue
+        const images = propertyPhotos(property)
+        const room = Array.isArray(property?.rooms) ? property.rooms.find((r: any) => String(r.id) === String(product.room)) : undefined
+        const url = httpsUrl(item?.url?.web || item?.url)
+        const id = 'booking-' + accommodationId + '-' + createHash('sha256').update(JSON.stringify(ref)).digest('hex').slice(0, 32)
+        const offer: NormalizedTour = {
+          id, provider: this.name, providerOfferId: `${accommodationId}:${productId}`, inventory: 'hotel', hotelId: String(accommodationId),
+          title, hotel: title, city: params.destination || '', destination: params.destination || '',
+          countryCode: String(property.location?.country || '').toUpperCase(), image: images[0], images,
+          rating: Number(property.rating?.review_score) || 0, reviews: Number(property.rating?.number_of_reviews) || 0,
+          duration: (Date.parse(dateTo) - Date.parse(dateFrom)) / 86400000, departureDate: dateFrom, departure: '',
+          price: quote.amount, currency, priceCurrencyConfirmed: true, adults: guests, children: 0,
+          meal: mealValue(product), room: localized(room?.name),
+          flight: { departureAirport: '', departureTime: '', arrivalAirport: '', arrivalTime: '', direct: false },
+          tags: ['Отель'], troveScore: 0, reasons: [], sourceUrl: url, bookingUrl: url,
+          priceUpdatedAt: new Date().toISOString(), description: localized(property.description?.text),
+          latitude: property.location?.coordinates?.latitude, longitude: property.location?.coordinates?.longitude,
+        }
+        this.cache.set(id, { offer, accommodationId, dateFrom, dateTo, guests, productId, radar: ref })
+        offers.push(offer)
+      }
     }
-    return offers }
-  async getOffer(id:string){return this.cache.get(id)?.offer||null}
-  async checkPrice(id:string){const cached=this.cache.get(id); if(!cached||!enabled())return null; const response=await this.request('/accommodations/availability',{accommodation:cached.accommodationId,booker:{country:BOOKER_COUNTRY,platform:'desktop'},checkin:cached.dateFrom,checkout:cached.dateTo,currency:CURRENCY,guests:{number_of_adults:cached.guests,number_of_rooms:1},extras:['products','extra_charges']}); const item=response?.data,product=Array.isArray(item?.products)?item.products[0]:undefined,price=priceValue(product?.price||item?.price); if(!price)return{available:false,price:cached.offer.price,currency:cached.offer.currency,checkedAt:new Date().toISOString()}; return{available:true,price:Math.round(price),currency:currencyValue(item),checkedAt:new Date().toISOString()} }
-  getRadarCandidate(id: string, seenAt: string) {
-    const cached = this.cache.get(id)
-    return cached?.radar && cached.offer.priceUpdatedAt === seenAt ? bookingCandidate(cached.offer, cached.radar) : null
+    return offers
   }
 
+  async getOffer(id: string) { return this.cache.get(id)?.offer ?? null }
+  async getBookingRedirect(offer: NormalizedTour) { return this.cache.get(offer.id)?.offer.bookingUrl ?? null }
+  async checkPrice(id: string) {
+    const cached = this.cache.get(id)
+    if (!cached || !this.enabled) return null
+    const result = await this.checkRadarPrice(cached.radar)
+    if (result.status !== 'tracking') return null // No fabricated price for an unavailable product.
+    return { available: true, price: result.amount, currency: cached.radar.currency, checkedAt: new Date().toISOString() }
+  }
+  getRadarCandidate(id: string, seenAt: string) {
+    const cached = this.cache.get(id)
+    return cached?.offer.priceUpdatedAt === seenAt ? bookingCandidate(cached.offer, cached.radar) : null
+  }
   async checkRadarPrice(ref: BookingReference): Promise<CheckedPrice> {
-    if (!enabled() || !validBookingReference(ref)) return { status: 'error' }
+    if (!this.enabled || !validBookingReference(ref)) return { status: 'error' }
     const response = await this.request('/accommodations/availability', {
-      accommodation: ref.accommodationId,
-      booker: { country: ref.bookerCountry, platform: 'desktop' },
-      checkin: ref.checkin, checkout: ref.checkout, currency: ref.currency,
-      guests: { number_of_adults: ref.adults, number_of_rooms: 1 },
-      extras: ['products', 'extra_charges'],
-    }, AbortSignal.timeout(15_000))
+      accommodations: [ref.accommodationId],
+      booker: { country: ref.bookerCountry, platform: 'desktop' }, checkin: ref.checkin, checkout: ref.checkout,
+      currency: ref.currency, guests: { number_of_adults: ref.adults, number_of_rooms: 1 }, extras: ['extra_charges'],
+    })
     return bookingDisplayPrice(response?.data, ref)
   }
 
@@ -69,8 +128,8 @@ export class BookingComProvider implements TravelProvider, BookingProvider {
       checkout:cached.dateTo,
       productId:cached.productId,
       adults:cached.guests,
-      country:BOOKER_COUNTRY,
-      currency:CURRENCY,
+      country:cached.radar.bookerCountry,
+      currency:cached.radar.currency,
     })
     return preview
   }
@@ -90,12 +149,22 @@ export class BookingComProvider implements TravelProvider, BookingProvider {
       paymentTiming:timing,
       paymentMethod:method,
     })
-    return {providerId:this.id,mode:'booking',status:result.status,bookingId:result.providerOrderId,providerRequestId:result.providerRequestId}
+    if (result.status !== 'created') throw new Error('BOOKING_ORDER_NOT_CONFIRMED')
+    return {providerId:this.id,mode:'booking',status:'created',bookingId:result.providerOrderId,providerRequestId:result.providerRequestId}
   }
 
   async reconcileBooking(providerOrderId:string){
     return this.ordersClient.details(providerOrderId)
   }
 
-  private async request(path:string,body:Record<string,unknown>, signal?: AbortSignal){const response=await fetch(`${BASE_URL}${path}`,{method:'POST',headers:{Authorization:`Bearer ${API_KEY}`,'Content-Type':'application/json','X-Affiliate-Id':String(AFFILIATE_ID)},body:JSON.stringify(body), signal}); if(!response.ok)throw new Error(`BOOKING_API_${response.status}`); return response.json() as Promise<any>}
+  private async request(path: string, body: Record<string, unknown>) {
+    const cfg = bookingConfig()
+    if (!cfg.configured) throw new Error('BOOKING_NOT_CONFIGURED')
+    const response = await fetch(`${cfg.baseUrl}${path}`, {
+      method: 'POST', headers: { Authorization: `Bearer ${process.env.BOOKING_API_KEY}`, 'Content-Type': 'application/json', 'X-Affiliate-Id': String(process.env.BOOKING_AFFILIATE_ID) },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(15_000), redirect: 'error',
+    }).catch(() => { throw new Error('BOOKING_TRANSPORT_FAILED') })
+    if (!response.ok) throw new Error(`BOOKING_API_${response.status}`)
+    return response.json() as Promise<any>
+  }
 }

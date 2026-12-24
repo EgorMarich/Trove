@@ -1,5 +1,7 @@
-import type { NormalizedTour, SearchParams, SearchResult, TravelProvider } from '../../../shared/types/tour'
+import type { NormalizedTour, OfferDetails, SearchParams, SearchResult, TravelProvider } from '../../../shared/types/tour'
 import { loadCountries, loadMeals, loadStars } from './dict'
+import { OfferCache } from '../offer-cache'
+import { loadState, parseActualization, positiveAmount, referenceFromRow, sletatCurrency, type SletatReference } from './protocol'
 
 const BASE = 'https://module.sletat.ru/Main.svc'
 const PAGE_SIZE = 200
@@ -13,7 +15,8 @@ const HEADERS = {
 
 const IDX = {
   tourId: 0,
-  countryId: 1,
+  sourceId: 1,
+  countryId: 30,
   hotelUrl: 2,
   hotelId: 3,
   hotelFullName: 6,
@@ -92,11 +95,6 @@ const FLAG_MAP: Array<[number, string]> = [
   [524288, 'Прямой перелёт'],
 ]
 
-function parsePrice(raw: string): number {
-  const n = parseInt(String(raw).replace(/[^\d]/g, ''), 10)
-  return Number.isFinite(n) ? n : 0
-}
-
 function buildImages(hotelId: unknown, photosCount: number): string[] {
   if (!hotelId) return []
   const count = Math.max(1, Math.min(photosCount || 1, MAX_IMAGES))
@@ -111,11 +109,10 @@ function mapTour(
   countryName: string,
   departureCity: string,
   hotelFacilities?: HotelFacilitiesData | null,
+  operator?: string,
 ): NormalizedTour {
   const price =
-    typeof row[IDX.price] === 'number'
-      ? (row[IDX.price] as number)
-      : parsePrice(row[IDX.priceRaw] as string)
+    positiveAmount(row[IDX.price]) ?? positiveAmount(row[IDX.priceRaw]) ?? 0
   const nights = Number(row[IDX.nights]) || 0
   const adults = Number(row[IDX.adults]) || 2
   const kids = Number(row[IDX.kids]) || 0
@@ -151,9 +148,11 @@ function mapTour(
     : []
 
   return {
-    id: `sletat-${row[IDX.tourId]}`,
+    id: `sletat-${row[IDX.sourceId]}-${row[IDX.tourId]}`,
+    inventory: 'package',
+    operator,
     provider: 'Sletat',
-    providerOfferId: String(row[IDX.tourId]),
+    providerOfferId: `${row[IDX.sourceId]}:${row[IDX.tourId]}`,
     hotelId: String(hotelId ?? ''),
     title: String(row[IDX.hotelName] ?? ''),
     hotel: String(row[IDX.hotelName] ?? ''),
@@ -168,7 +167,7 @@ function mapTour(
     departureDate: String(row[IDX.departDate] ?? ''),
     departure: departureCity,
     price,
-    currency: row[IDX.currency] === 'EUR' || row[IDX.currency] === 'USD' ? row[IDX.currency] : 'RUB',
+    currency: sletatCurrency(row[IDX.currency]) ?? 'RUB',
     meal: String(row[IDX.mealName] ?? ''),
     room: `${row[IDX.roomName] ?? ''}, ${adults} взр.${kids ? ` + ${kids} дет.` : ''}`.trim(),
     flight: {
@@ -182,8 +181,8 @@ function mapTour(
     troveScore: 0,
     reasons: [],
     priceUpdatedAt: new Date().toISOString(),
-    fullPrice: Number(row[IDX.fullPrice]) || undefined,
-    priceCurrencyConfirmed: row[IDX.currency] === 'EUR' || row[IDX.currency] === 'USD' || ['RUB', 'RUR'].includes(String(row[IDX.currency] ?? '').trim().toUpperCase()),
+    fullPrice: positiveAmount(row[IDX.fullPrice]),
+    priceCurrencyConfirmed: !!sletatCurrency(row[IDX.currency]),
     adults: row[IDX.adults] !== null && row[IDX.adults] !== undefined && String(row[IDX.adults]).trim() !== '' && Number.isInteger(Number(row[IDX.adults])) && Number(row[IDX.adults]) > 0 ? Number(row[IDX.adults]) : undefined,
     children: row[IDX.kids] !== null && row[IDX.kids] !== undefined && String(row[IDX.kids]).trim() !== '' && Number.isInteger(Number(row[IDX.kids])) && Number(row[IDX.kids]) >= 0 ? Number(row[IDX.kids]) : undefined,
     description: String(row[IDX.description] ?? ''),
@@ -208,9 +207,11 @@ export class SletatProvider implements TravelProvider {
   readonly id = 'sletat'
   readonly name = 'Sletat'
   get enabled() { return Boolean(this.login && this.password) }
-  readonly capabilities = { search: true, priceCheck: false, booking: false, redirect: true } as const
+  get capabilities() { return { search: true, priceCheck: false, booking: false, redirect: false, details: this.enabled && process.env.SLETAT_ACTUALIZATION_ENABLED === 'true' } }
 
-  private static tourCache = new Map<string, NormalizedTour>()
+  private readonly cache = new OfferCache<{ offer: NormalizedTour; reference?: SletatReference }>()
+  private readonly detailsCache = new OfferCache<OfferDetails>(60_000, 500)
+  private readonly inflight = new Map<string, Promise<OfferDetails>>()
 
   constructor(
     private readonly login: string,
@@ -227,6 +228,7 @@ export class SletatProvider implements TravelProvider {
     const destinationCountryId = params.destination
       ? [...countries].find(([, name]) => name.toLowerCase() === params.destination!.trim().toLowerCase())?.[0]
       : undefined
+    if (params.destination && !destinationCountryId && !params.countryIds?.length) throw new Error('SLETAT_UNKNOWN_DESTINATION')
     const searchCountryId = params.countryIds?.[0] ?? destinationCountryId ?? 0
     if (searchCountryId && !countries.has(searchCountryId)) throw new Error('Unknown country')
     const searchCountryName = countries.get(searchCountryId) ?? 'Неизвестная страна'
@@ -237,28 +239,62 @@ export class SletatProvider implements TravelProvider {
       : await this.startSearch({ ...params, countryIds: searchCountryId ? [searchCountryId] : [] }, stars, meals)
 
     const page = params.page ?? 1
-    const { aaData, hotelFacilities } = await this.pollResults(requestId, page)
-    const items = aaData.map((row) =>
-      mapTour(row, countries.get(Number(row[IDX.countryId])) || String(row[IDX.countryName] || searchCountryName), searchDeparture, hotelFacilities),
-    )
-
-    for (const t of items) SletatProvider.tourCache.set(t.id, t)
-
-    return {
-      items,
-      requestId,
-      page,
-      hasMore: items.length >= PAGE_SIZE,
-    }
+    const state = await this.waitForSearch(requestId)
+    const { aaData, hotelFacilities } = await this.readResults(requestId, page)
+    const items = aaData.filter(row => Array.isArray(row) && positiveAmount(row[IDX.price]) && sletatCurrency(row[IDX.currency]) && /^\d+$/.test(String(row[IDX.sourceId])) && /^\d+$/.test(String(row[IDX.tourId]))).map(row => {
+      const offer = mapTour(row, countries.get(Number(row[IDX.countryId])) || String(row[IDX.countryName] || searchCountryName), String(row[IDX.cityFromName] || searchDeparture), hotelFacilities, state.names.get(String(row[IDX.sourceId])))
+      this.cache.set(offer.id, { offer, reference: referenceFromRow(row, requestId) })
+      return offer
+    })
+    return { items, requestId, page, hasMore: aaData.length >= PAGE_SIZE, partial: !state.complete || state.partial }
   }
 
-  async getOffer(id: string) {
-    return SletatProvider.tourCache.get(id) ?? null
+  async getOffer(id: string) { return this.cache.get(id)?.offer ?? null }
+
+  async getDetails(id: string): Promise<OfferDetails | null> {
+    if (!this.capabilities.details) return null
+    const ref = this.cache.get(id)?.reference
+    if (!ref) return null
+    const key = `${id}:${ref.requestId}`
+    const cached = this.detailsCache.get(key)
+    if (cached) return cached
+    const existing = this.inflight.get(key)
+    if (existing) return existing
+    const request = (async () => {
+      const payload = await this.call('ActualizePrice', { sourceId: ref.sourceId, offerId: ref.offerId, countryId: ref.countryId, requestId: String(ref.requestId), currencyAlias: ref.currency, showcase: '0', detailed: '1' }, 25_000)
+      const details = parseActualization(payload, ref)
+      if (details.status === 'observed' || details.status === 'unavailable') this.detailsCache.set(key, details)
+      return details
+    })()
+    this.inflight.set(key, request)
+    try { return await request } finally { this.inflight.delete(key) }
+  }
+
+  private async call(method: string, params: Record<string, string>, timeout = 12_000) {
+    const url = new URL(`${BASE}/${method}`)
+    for (const [key, value] of Object.entries({ ...params, login: this.login, password: this.password })) url.searchParams.set(key, value)
+    try {
+      const response = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(timeout), redirect: 'error' })
+      if (!response.ok) throw new Error('HTTP')
+      return await response.json()
+    } catch { throw new Error(`SLETAT_${method}_FAILED`) }
+  }
+
+  private async waitForSearch(requestId: number) {
+    // The official gateway requires >= 1.5 s between status requests.
+    const deadline = Date.now() + 23_000
+    let state: ReturnType<typeof loadState>
+    do {
+      await new Promise(resolve => setTimeout(resolve, 1600))
+      state = loadState(await this.call('GetLoadState', { requestId: String(requestId) }, 5000))
+      if (state.complete) break
+    } while (Date.now() < deadline)
+    return state
   }
 
   async getHotelRooms(hotelId: string) {
   const res = await fetch(`https://api.sletat.ru/hotel-rooms-service/rooms/data/${hotelId}`, {
-    headers: HEADERS, 
+    headers: HEADERS, signal: AbortSignal.timeout(10_000), redirect: 'error',
   })
   if (!res.ok) throw new Error(`Rooms HTTP ${res.status}`)
   return res.json()
@@ -301,6 +337,7 @@ export class SletatProvider implements TravelProvider {
     q.set('s_ticketsIncluded', 'true')
     q.set('s_hotelIsNotInStop', 'true')
     q.set('includeOilTaxesAndVisa', '1')
+    q.set('calcFullPrice', '1')
     q.set('includeDescriptions', '1')
     q.set('showHotelFacilities', '1')
     q.set('requestId', '0')
@@ -327,15 +364,15 @@ export class SletatProvider implements TravelProvider {
     if (params.priceTo !== undefined) q.set('s_priceMax', String(params.priceTo))
     if (params.cities?.length) q.set('cities', params.cities.join(','))
 
-    const res = await fetch(url.toString(), { headers: HEADERS, signal: AbortSignal.timeout(20_000) })
+    const res = await fetch(url.toString(), { headers: HEADERS, signal: AbortSignal.timeout(20_000), redirect: 'error' }).catch(() => { throw new Error('SLETAT_SEARCH_FAILED') })
     if (!res.ok) throw new Error(`Sletat start HTTP ${res.status}`)
     const json = await res.json()
     const rid = json?.GetToursResult?.Data?.requestId
-    if (!rid) throw new Error('Sletat: no requestId in start response')
+    if (json?.GetToursResult?.IsError || !Number.isSafeInteger(Number(rid)) || Number(rid) <= 0) throw new Error('SLETAT_INVALID_REQUEST_ID')
     return Number(rid)
   }
 
-  private async pollResults(
+  private async readResults(
     requestId: number,
     page: number,
   ): Promise<{ aaData: RawTour[]; hotelFacilities: HotelFacilitiesData | null }> {
@@ -349,13 +386,17 @@ export class SletatProvider implements TravelProvider {
     q.set('pageNumber', String(page))
     q.set('groupBy', 'sortedHotels')
     q.set('showHotelFacilities', '1')
+    q.set('includeDescriptions', '1')
+    q.set('includeOilTaxesAndVisa', '1')
+    q.set('calcFullPrice', '1')
+    q.set('currencyAlias', 'RUB')
 
-    const res = await fetch(url.toString(), { headers: HEADERS, signal: AbortSignal.timeout(20_000) })
+    const res = await fetch(url.toString(), { headers: HEADERS, signal: AbortSignal.timeout(20_000), redirect: 'error' }).catch(() => { throw new Error('SLETAT_SEARCH_FAILED') })
     if (!res.ok) throw new Error(`Sletat poll HTTP ${res.status}`)
     const json = await res.json()
     const data = json?.GetToursResult?.Data
     const aaData = data?.aaData
-    if (!Array.isArray(aaData)) throw new Error('Sletat: no aaData')
+    if (json?.GetToursResult?.IsError || !Array.isArray(aaData)) throw new Error('Sletat: no aaData')
     return {
       aaData: aaData as RawTour[],
       hotelFacilities: data?.hotelFacilitiesData ?? null,

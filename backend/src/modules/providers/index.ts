@@ -6,8 +6,9 @@ import { MockBookingProvider } from './booking'
 import type { BookingProvider } from '../../shared/types/tour'
 import { SletatProvider } from './sletat/provider'
 
-export const providers: TravelProvider[] = [ new BookingComProvider(), new SletatProvider(process.env.SLETAT_LOGIN ?? '', process.env.SLETAT_PASSWORD ?? '')]
-const bookingProviders: BookingProvider[] = [new MockBookingProvider(), new BookingComProvider()]
+const bookingCom = new BookingComProvider()
+export const providers: TravelProvider[] = [ bookingCom, new SletatProvider(process.env.SLETAT_LOGIN ?? '', process.env.SLETAT_PASSWORD ?? '')]
+const bookingProviders: BookingProvider[] = [new MockBookingProvider(), bookingCom]
 export const bookingProviderById = (id: string) => bookingProviders.find((provider) => provider.id === id)
 export const providerById = (id: string) => providers.find((provider) => provider.id === id)
 export const providerHealthById = (id: string) => providers.find((provider) => provider.id === id)

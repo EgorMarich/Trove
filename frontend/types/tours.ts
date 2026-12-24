@@ -14,12 +14,15 @@ export interface ProviderCapabilities {
   priceCheck: boolean
   booking: boolean
   redirect: boolean
+  details?: boolean
 }
 
 export interface Tour {
   id: string
   provider: string
   providerOfferId: string
+  inventory?: 'package' | 'hotel'
+  operator?: string
   title: string
   hotel: string
   city: string
@@ -118,3 +121,14 @@ export interface PriceCheckResponse {
 }
 
 
+
+export interface OfferDetails {
+  status: 'observed' | 'pending' | 'unavailable' | 'error'
+  checkedAt: string
+  quote?: { amount: number; currency: Tour['currency'] }
+  operator?: string
+  tourName?: string
+  hotelAvailability?: 'available' | 'unavailable' | 'on_request'
+  transportIncluded?: boolean
+  services?: { name: string }[]
+}
