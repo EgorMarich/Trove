@@ -76,6 +76,7 @@ jobs:
       - run: pnpm --dir frontend test:search
       - run: pnpm --dir frontend test:comparison
       - run: pnpm --dir frontend test:radar
+      - run: pnpm --dir frontend test:conversion
       - run: pnpm --dir frontend build
   compose:
     runs-on: ubuntu-latest

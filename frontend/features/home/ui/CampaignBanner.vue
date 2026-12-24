@@ -1,6 +1,6 @@
 <template>
   <component :is="preview ? 'div' : NuxtLink" ref="root" :to="preview ? undefined : link" :external="!preview && /^https?:/i.test(link)"
-    class="campaign-banner" :class="['theme-' + theme, 'align-' + alignment, { 'is-wide': wide, 'is-mobile': mobilePreview }]" @click="click">
+    class="campaign-banner" :class="['theme-' + theme, 'align-' + alignment, { 'is-wide': wide, 'is-mobile': mobilePreview }]" @click="click" @pointermove="!preview && motion.move($event)" @pointerleave="motion.reset" @pointercancel="motion.reset">
     <picture v-if="desktop || mobile" class="campaign-image">
       <source v-if="!preview && mobile" media="(max-width: 600px)" :srcset="mobile" />
       <img :src="mobilePreview ? mobile || desktop : desktop || mobile" alt="" loading="lazy" @error="hideImage" />
@@ -20,6 +20,7 @@ import { ArrowRight } from '@lucide/vue'
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { NuxtLink } from '#components'
 import { useApi } from '@composables/useApi'
+import { createStickerMotion } from '../../../shared/motion/sticker'
 const props = defineProps<{ banner: {
   id?: string; title?: string; subtitle?: string; badge?: string; cta?: string; ctaUrl?: string; imageUrl?: string; mobileImageUrl?: string;
   presentation?: { theme?: string; size?: string; align?: string; sticker?: string; placement?: string }
@@ -34,6 +35,7 @@ const sticker = computed(() => ['sun','passport','bagage','coctail','sunglasses'
 const wide = computed(() => props.forceWide || props.banner.presentation?.size === 'wide')
 const root = ref<any>(null)
 const api = useApi()
+const motion = createStickerMotion()
 let observer: IntersectionObserver | undefined
 let impressed = false
 const track = (event: string) => {
@@ -53,7 +55,7 @@ onMounted(() => {
   }, { threshold: .5 })
   observer.observe(el)
 })
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => { observer?.disconnect(); motion.reset() })
 </script>
 
 <style scoped lang="scss">
@@ -79,4 +81,9 @@ h3 { font-family:var(--font-display); font-size:clamp(24px,3vw,36px); letter-spa
 a.campaign-banner:active { transform:scale(.99); } a.campaign-banner:focus-visible { outline:3px solid #f46a0e; outline-offset:4px; }
 @media(max-width:600px) { .campaign-banner,.campaign-banner.is-wide { min-height:290px; padding:18px; } }
 @media(prefers-reduced-motion:reduce) { .campaign-banner,.campaign-image img {transition:none;} a.campaign-banner:hover,a.campaign-banner:active,a.campaign-banner:hover .campaign-image img {transform:none;} }
+.campaign-sticker { transform: translate(var(--sticker-x,0px),var(--sticker-y,0px)) rotate(var(--sticker-rotate,0deg)); transition: transform .32s cubic-bezier(.2,.8,.2,1); }
+.campaign-cta svg { transition: transform .22s ease; }
+@media(hover:hover) { a.campaign-banner:hover .campaign-cta svg { transform: translateX(4px); } }
+a.campaign-banner:focus-visible .campaign-cta svg { transform: translateX(4px); }
+@media(prefers-reduced-motion:reduce) { .campaign-sticker,.campaign-cta svg { transform:none!important; transition:none!important; } }
 </style>
