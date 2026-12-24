@@ -67,3 +67,17 @@ test('star rating is not inferred from review score and hotel dedup happens afte
   const result = await searchTours({ meals: ['AI'], stars: ['5'] }, [p])
   assert.deepEqual(result.items.map(t => t.id), ['match'])
 })
+
+test('Radar observation hook sees live provider results before filtering, not cached pages, and cannot break search', async () => {
+  const p = provider('sletat', async () => ({items:[tour('a',10),tour('b',20,{meal:'BB'})],requestId:1,page:1,hasMore:false}))
+  const seen: string[] = []
+  const observe = (id: string, items: NormalizedTour[]) => { seen.push(id + ':' + items.map(t=>t.id).join(',')) }
+  const params: SearchParams = {meals:['AI'],limit:1,sort:'price'}
+  const first = await searchTours(params,[p],observe)
+  assert.deepEqual(first.items.map(t=>t.id),['a'])
+  assert.deepEqual(seen,['sletat:a,b'])
+  await searchTours({...params,searchId:first.searchId,page:2},[p],observe)
+  assert.deepEqual(seen,['sletat:a,b'])
+  const next = await searchTours(params,[p],()=>{throw new Error('Radar storage unavailable')})
+  assert.deepEqual(next.items.map(t=>t.id),['a'])
+})

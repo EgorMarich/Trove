@@ -2,6 +2,7 @@ import { recordBannerEvent } from './modules/content/service'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { cors } from 'hono/cors'
+import { bodyLimit } from 'hono/body-limit'
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
 import type { SearchParams } from './shared/types/tour'
 import { providers } from './modules/providers'
@@ -42,6 +43,11 @@ import { contentEngineRoutes } from './modules/content-engine/routes'
 import { getCustomerProfile } from './modules/marketing/customer'
 import { personalizeTours, recordPersonalizationImpression } from './modules/recommendations/service'
 import { loadCountries } from './modules/providers/sletat/dict'
+import { validateOfferIds, resolveComparisonOffers, SHARE_ID } from './modules/comparisons/model'
+import { DEFAULT_THRESHOLD, THRESHOLDS, OFFER_ID, WATCH_ID } from './modules/radar/model'
+import { listWatches, deleteWatch, readAlerts, WatchLimitError } from './modules/radar/repository'
+import { observeProviderSearch, trackOffer, scheduledChecksEnabled, RadarOfferError } from './modules/radar/service'
+import { comparisonsAvailable, createComparisonShare, getComparisonShare } from './modules/comparisons/service'
 
 validateEnvironment()
 
@@ -138,7 +144,7 @@ api.post('/personalization/impressions', async (c) => {
 
 api.get('/tours', async (c) => {
   try {
-    return c.json(await searchTours(parseSearchQuery(new URL(c.req.url).searchParams), providers))
+    return c.json(await searchTours(parseSearchQuery(new URL(c.req.url).searchParams), providers, observeProviderSearch))
   } catch (error) {
     if (error instanceof SearchQueryError) return c.json({ error: error.message, code: 'INVALID_SEARCH' }, 400)
     if (error instanceof SearchExpiredError) return c.json({ error: error.message, code: 'SEARCH_EXPIRED' }, 409)
@@ -168,6 +174,42 @@ api.get('/hotels/:hotelId/rooms', async (c) => {
     return c.json({ error: e instanceof Error ? e.message : 'rooms failed' }, 500)
   }
 })
+// A public, temporary comparison link contains only server-resolved offer snapshots.
+api.post('/comparisons', bodyLimit({ maxSize: 4096, onError: c => c.json({ error: 'INVALID_COMPARISON' }, 413) }), async c => {
+  c.header('Cache-Control', 'no-store')
+  if (!comparisonsAvailable()) return c.json({ error: 'COMPARISON_STORAGE_UNAVAILABLE' }, 503)
+  try {
+    const limited = await tooMany(c, 'comparison-create', 10, 60 * 1000)
+    if (limited) return limited
+  } catch { return c.json({ error: 'COMPARISON_STORAGE_UNAVAILABLE' }, 503) }
+  const body = await c.req.json().catch(() => null) as { ids?: unknown } | null
+  const ids = validateOfferIds(body?.ids)
+  if (!ids) return c.json({ error: 'INVALID_COMPARISON' }, 400)
+  const items = await resolveComparisonOffers(ids, providers)
+  if (!items) return c.json({ error: 'COMPARISON_OFFER_UNAVAILABLE' }, 409)
+  try {
+    const share = await createComparisonShare(items)
+    return c.json(share, 201)
+  } catch {
+    return c.json({ error: 'COMPARISON_STORAGE_UNAVAILABLE' }, 503)
+  }
+})
+api.get('/comparisons/:id', async c => {
+  c.header('Cache-Control', 'no-store')
+  const id = c.req.param('id')
+  if (!SHARE_ID.test(id)) return c.json({ error: 'COMPARISON_NOT_FOUND' }, 404)
+  if (!comparisonsAvailable()) return c.json({ error: 'COMPARISON_STORAGE_UNAVAILABLE' }, 503)
+  try {
+    const limited = await tooMany(c, 'comparison-read', 60, 60 * 1000)
+    if (limited) return limited
+    const share = await getComparisonShare(id.toLowerCase())
+    if (!share) return c.json({ error: 'COMPARISON_NOT_FOUND' }, 404)
+    return c.json(share)
+  } catch {
+    return c.json({ error: 'COMPARISON_STORAGE_UNAVAILABLE' }, 503)
+  }
+})
+
 api.get('/tours/:id/price', async (c) => { const providerId=c.req.query('provider'); const provider=providerId?providers.find((item)=>item.id===providerId):undefined; if(!provider?.capabilities.priceCheck)return c.json({error:'Price check is not supported for this provider'},400); const result=await provider.checkPrice(c.req.param('id')); if(!result)return c.json({error:'Offer not found'},404); return c.json({providerId:provider.id,...result}) })
 api.get('/tours/:id/redirect', async (c) => { const providerId=c.req.query('provider'); const provider=providerId?providers.find((item)=>item.id===providerId):undefined; if(!provider?.capabilities.redirect)return c.json({error:'Redirect is not supported for this provider'},400); const offer=await provider.getOffer(c.req.param('id')); if(!offer?.bookingUrl)return c.json({error:'Booking redirect is unavailable'},404); return c.json({providerId:provider.id,mode:'redirect',url:offer.bookingUrl}) })
 api.get('/tours/:id', async (c) => { for(const provider of providers){const offer=await provider.getOffer(c.req.param('id')); if(offer)return c.json({item:offer,provider:{id:provider.id,name:provider.name,capabilities:provider.capabilities}})} return c.json({error:'Tour not found'},404) })
@@ -186,6 +228,56 @@ api.post('/auth/logout',async(c)=>{const id=getCookie(c,SESSION_COOKIE);const ac
 api.get('/auth/me',async(c)=>{const active=await currentUser(c);if(!active?.user)return c.json({user:null});return c.json({user:publicUser(active.user)})})
 
 api.get('/me/loyalty',async(c)=>{ const user=await requireUser(c); if(!user)return c.json({error:'UNAUTHORIZED'},401); return c.json({item:getLoyaltyProfile(await bookingStore.findByUser(user.id),user.id)}) })
+// Account-owned price watches. Public searches supply observations; clients never submit prices.
+api.get('/me/radar', async c => {
+  c.header('Cache-Control', 'no-store')
+  const user = await requireUser(c)
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401)
+  if (!databaseEnabled) return c.json({ error: 'RADAR_STORAGE_UNAVAILABLE' }, 503)
+  try { return c.json({ ...await listWatches(user.id), scheduledChecksEnabled: scheduledChecksEnabled() }) }
+  catch { return c.json({ error: 'RADAR_STORAGE_UNAVAILABLE' }, 503) }
+})
+api.post('/me/radar', bodyLimit({ maxSize: 2048, onError: c => c.json({error:'INVALID_RADAR_REQUEST'},413) }), async c => {
+  c.header('Cache-Control', 'no-store')
+  const user = await requireUser(c)
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401)
+  if (!databaseEnabled) return c.json({ error: 'RADAR_STORAGE_UNAVAILABLE' }, 503)
+  try {
+    const limited = await tooMany(c, 'radar-create', 12, 60 * 1000)
+    if (limited) return limited
+    const body = await c.req.json().catch(() => null)
+    const threshold = body?.threshold ?? DEFAULT_THRESHOLD
+    if (!body || !['sletat','booking-com'].includes(body.providerId) || typeof body.offerId !== 'string' || !OFFER_ID.test(body.offerId)
+      || typeof body.seenAt !== 'string' || !Number.isFinite(Date.parse(body.seenAt)) || !THRESHOLDS.includes(threshold))
+      return c.json({ error: 'INVALID_RADAR_REQUEST' }, 400)
+    const result = await trackOffer(user.id, body.providerId, body.offerId, body.seenAt, threshold)
+    if (result.created) recordAnalyticsEvent('radar_watch_created', { providerId: body.providerId, threshold }, { userId: user.id })
+    return c.json(result, result.created ? 201 : 200)
+  } catch (error) {
+    if (error instanceof WatchLimitError) return c.json({ error: 'RADAR_LIMIT' }, 409)
+    if (error instanceof RadarOfferError) return c.json({ error: error.message }, 409)
+    return c.json({ error: 'RADAR_STORAGE_UNAVAILABLE' }, 503)
+  }
+})
+api.delete('/me/radar/:id', async c => {
+  c.header('Cache-Control', 'no-store')
+  const user = await requireUser(c)
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401)
+  if (!databaseEnabled) return c.json({ error: 'RADAR_STORAGE_UNAVAILABLE' }, 503)
+  const id = c.req.param('id')
+  if (!WATCH_ID.test(id)) return c.json({ error: 'NOT_FOUND' }, 404)
+  try { return await deleteWatch(user.id, id) ? c.json({ ok: true }) : c.json({ error: 'NOT_FOUND' }, 404) }
+  catch { return c.json({ error: 'RADAR_STORAGE_UNAVAILABLE' }, 503) }
+})
+api.post('/me/radar/read-all', async c => {
+  c.header('Cache-Control', 'no-store')
+  const user = await requireUser(c)
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401)
+  if (!databaseEnabled) return c.json({ error: 'RADAR_STORAGE_UNAVAILABLE' }, 503)
+  try { await readAlerts(user.id); return c.json({ ok: true }) }
+  catch { return c.json({ error: 'RADAR_STORAGE_UNAVAILABLE' }, 503) }
+})
+
 api.get('/me/communications/preferences',async(c)=>{ const user=await requireUser(c); if(!user)return c.json({error:'UNAUTHORIZED'},401); return c.json({item:communicationPreferenceView(user)}) })
 api.patch('/me/communications/preferences',async(c)=>{ const user=await requireUser(c); if(!user)return c.json({error:'UNAUTHORIZED'},401); const body=await c.req.json().catch(()=>null) as Record<string,unknown>|null; if(!body)return c.json({error:'INVALID_INPUT'},400); const keys=['emailMarketing','smsMarketing','pushMarketing','emailTransactional','smsTransactional','pushTransactional'] as const; const patch: Record<string,boolean>={}; for(const key of keys){if(body[key]!==undefined){if(typeof body[key]!=='boolean')return c.json({error:'INVALID_INPUT'},400); patch[key]=body[key]}} const prefs=communicationStore.updatePreferences(user.id,patch); if(body.emailMarketing!==undefined){user.marketingEmailConsent=Boolean(body.emailMarketing); user.marketingConsentAt=new Date().toISOString(); await authRepository.updateUser(user)} if(body.smsMarketing!==undefined){user.marketingSmsConsent=Boolean(body.smsMarketing); user.marketingConsentAt=new Date().toISOString(); await authRepository.updateUser(user)} return c.json({item:prefs}) })
 api.get('/me/notifications',async(c)=>{ const user=await requireUser(c); if(!user)return c.json({error:'UNAUTHORIZED'},401); return c.json({items:communicationStore.listNotifications(user.id)}) })
@@ -263,4 +355,5 @@ api.post('/auth/reset-password',async(c)=>{const limited=await tooMany(c,'reset-
 
 export type AppType = typeof app
 export default app
+
 

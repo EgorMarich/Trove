@@ -69,7 +69,7 @@ function paginate(snapshot: Snapshot, searchId: string, page: number, limit: num
   }
 }
 
-export async function searchTours(params: SearchParams, providerList: TravelProvider[]) {
+export async function searchTours(params: SearchParams, providerList: TravelProvider[], onObserved?: (providerId: string, items: NormalizedTour[]) => void) {
   const page = Math.max(1, Math.floor(params.page ?? 1))
   const limit = Math.min(50, Math.max(1, Math.floor(params.limit ?? 24)))
   const key = signature({ ...params, limit }, providerList)
@@ -93,6 +93,8 @@ export async function searchTours(params: SearchParams, providerList: TravelProv
     // Some legacy providers return arrays rather than SearchResult.
     const normalized = Array.isArray(result) ? { items: result, hasMore: false } : result as SearchResult
     if (!Array.isArray(normalized?.items)) throw new Error('Invalid provider response')
+    // Observation hook only receives new provider results, not cached search pages.
+    try { onObserved?.(provider.id, normalized.items) } catch { /* Radar must not break search */ }
     return normalized
   }))
   const providerStatus = eligible.map(provider => {
