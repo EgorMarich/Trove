@@ -1,3 +1,4 @@
+import { assertNativeCheckout } from '../commerce/checkout'
 import { bookingStore } from './store'
 import type { CreateBookingInput } from './types'
 import { providerById } from '../providers'
@@ -6,6 +7,7 @@ import { applyPromotionUsage, getLoyaltyProfile, quotePromotion } from '../promo
 import { recordBookingConsent } from './consent'
 
 export async function createBooking(userId: string, input: CreateBookingInput) {
+  assertNativeCheckout(input.providerId)
   const existing = await bookingStore.findByIdempotency(userId, input.idempotencyKey)
   if (existing) return existing
   const provider = providerById(input.providerId)

@@ -1,3 +1,6 @@
+import { bodyLimit } from 'hono/body-limit'
+import { parseSale } from '../commerce/model'
+import { commerceReport, recordCommerceSale } from '../commerce/service'
 import { validPromotion, validBlock } from '../content/validation'
 import { Hono } from 'hono'
 import { getCookie } from 'hono/cookie'
@@ -36,3 +39,26 @@ adminRoutes.get('/guides',async c=>{const u=(c as any).get('adminUser') as any;i
 adminRoutes.get('/guides/:id',async c=>{const u=(c as any).get('adminUser') as any;if(!canAccessAdmin(u.role))return denied(c);const item=await getGuide(c.req.param('id'));return item?c.json({item}):c.json({error:'NOT_FOUND'},404)})
 adminRoutes.post('/guides',async c=>{const u=(c as any).get('adminUser') as any;if(!canManageGuides(u.role))return denied(c);const body=await c.req.json().catch(()=>null) as any;if(!body||typeof body.title!=='string'||typeof body.slug!=='string'||typeof body.content!=='string'||!['draft','published','archived'].includes(body.status))return c.json({error:'INVALID_INPUT'},400);const item=await saveGuide({id:typeof body.id==='string'?body.id:undefined,slug:body.slug,title:body.title,excerpt:body.excerpt,coverUrl:body.coverUrl,content:body.content,status:body.status,authorId:u.id,seoTitle:body.seoTitle,seoDescription:body.seoDescription});await audit({type:'ADMIN_GUIDE_SAVED' as never,userId:u.id,metadata:{guideId:item.id}});return c.json({item})})
 adminRoutes.delete('/guides/:id',async c=>{const u=(c as any).get('adminUser') as any;if(!canManageGuides(u.role))return denied(c);const ok=await deleteGuide(c.req.param('id'));if(ok)await audit({type:'ADMIN_GUIDE_DELETED' as never,userId:u.id,metadata:{guideId:c.req.param('id')}});return ok?c.json({ok:true}):c.json({error:'NOT_FOUND'},404)})
+
+adminRoutes.get('/commerce', async c => {
+  const user = (c as any).get('adminUser')
+  if (user?.role !== 'admin') return denied(c)
+  c.header('Cache-Control', 'no-store')
+  const days = Number(c.req.query('days') || '30')
+  if (days !== 7 && days !== 30 && days !== 90) return c.json({ error: 'INVALID_PERIOD' }, 400)
+  try { return c.json(await commerceReport(days)) }
+  catch { return c.json({ error: 'COMMERCE_UNAVAILABLE' }, 503) }
+})
+adminRoutes.post('/commerce/sales', bodyLimit({ maxSize: 4096 }), async c => {
+  const user = (c as any).get('adminUser')
+  if (user?.role !== 'admin') return denied(c)
+  const input = parseSale(await c.req.json().catch(() => null))
+  if (!input) return c.json({ error: 'INVALID_INPUT' }, 400)
+  try {
+    await recordCommerceSale(input)
+    return c.json({ ok: true })
+  } catch (error) {
+    if (error instanceof Error && error.message === 'SALE_ATTRIBUTION_CONFLICT') return c.json({ error: error.message }, 409)
+    return c.json({ error: 'COMMERCE_UNAVAILABLE' }, 503)
+  }
+})

@@ -22,5 +22,7 @@ export async function verifyAndHandleWebhook(providerId: string, rawBody: string
   if (!provider) throw new Error('PAYMENT_PROVIDER_UNAVAILABLE')
   const result = await provider.verifyWebhook(rawBody, signature)
   if (!result.valid || !result.eventId || !result.paymentIntentId || !result.status) throw new Error('INVALID_WEBHOOK_SIGNATURE')
+  const intent = await paymentStore.find(result.paymentIntentId)
+  if (!intent || intent.provider !== providerId) throw new Error('PAYMENT_PROVIDER_MISMATCH')
   return await handleVerifiedPaymentWebhook(result as { eventId: string; paymentIntentId: string; status: 'succeeded' | 'failed'; providerPaymentId?: string; failureReason?: string; amount?: number; currency?: string })
 }

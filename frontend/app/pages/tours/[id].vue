@@ -66,8 +66,9 @@
             <div v-if="tour.operator"><dt>Туроператор</dt><dd>{{ tour.operator }}</dd></div>
           </dl>
           <a v-if="bookingUrl" :href="bookingUrl" target="_blank" rel="noopener noreferrer" class="primary">Перейти к оператору <ArrowUpRight :size="19" /></a>
+          <PartnerSearch v-else-if="commerceMode === 'partner-search'" :key="tour.id" :offer-id="tour.id" />
           <button v-else type="button" class="primary" disabled>Бронирование недоступно</button>
-          <div class="action-note"><ShieldCheck :size="20" /><span>Проверьте актуальную цену и наличие у оператора перед оплатой.</span></div>
+          <div v-if="bookingUrl" class="action-note"><ShieldCheck :size="20" /><span>Проверьте актуальную цену и наличие у оператора перед оплатой.</span></div>
           <RadarWatchButton v-if="['sletat','booking-com'].includes(providerId) && tour.priceUpdatedAt" :key="tour.id + tour.priceUpdatedAt" :offer-id="tour.id" :provider-id="providerId" :seen-at="tour.priceUpdatedAt" />
         </div>
         <div class="travel-note">
@@ -222,6 +223,7 @@ import { usePersonalization } from '../../../composables/usePersonalization'
 import { useComparison } from '../../../composables/useComparison'
 import CompareButton from '../../../features/comparison/ui/CompareButton.vue'
 import RadarWatchButton from '../../../features/radar/ui/RadarWatchButton.vue'
+import PartnerSearch from '../../../features/commerce/ui/PartnerSearch.vue'
 import { coordinatesValid, mealName, offerPrice, priceDate, tourPhotos, webUrl } from '../../../features/tour-detail/model/presentation'
 
 const facilityIcons: Record<string, Component> = {
@@ -255,6 +257,7 @@ const comparison = useComparison()
 const tour = ref<Tour | null>(null)
 const providerName = ref('Trove')
 const providerId = ref('')
+const commerceMode = ref<'search-only' | 'partner-search' | 'offer-redirect'>('search-only')
 const detailsEnabled = ref(false)
 const offerDetails = ref<OfferDetails | null>(null)
 const detailsLoading = ref(false)
@@ -287,7 +290,7 @@ const price = computed(() => offerPrice(tour.value?.fullPrice, tour.value?.price
 const meal = computed(() => mealName(tour.value?.meal))
 const updatedLabel = computed(() => priceDate(tour.value?.priceUpdatedAt))
 const hasMap = computed(() => coordinatesValid(tour.value?.latitude, tour.value?.longitude))
-const bookingUrl = computed(() => webUrl(tour.value?.tourUrl) || (!providerId.value.startsWith('mock') ? webUrl(tour.value?.bookingUrl) : ''))
+const bookingUrl = computed(() => commerceMode.value === 'offer-redirect' ? webUrl(tour.value?.bookingUrl) : '')
 const canLoadRooms = computed(() => providerId.value === 'sletat' && Boolean(tour.value?.hotelId))
 const isFavorite = computed(() => tour.value ? personalization.isFavorite(tour.value.id) : false)
 
@@ -357,6 +360,7 @@ const loadTour = async () => {
   tour.value = null
   providerName.value = 'Trove'
   providerId.value = ''
+  commerceMode.value = 'search-only'
   detailsEnabled.value = false
   offerDetails.value = null
   detailsLoading.value = false
@@ -374,6 +378,7 @@ const loadTour = async () => {
     if (version !== requestVersion || !detail?.item) return
     tour.value = detail.item
     providerId.value = detail.provider.id
+    commerceMode.value = detail.provider.commerce?.mode ?? 'search-only'
     detailsEnabled.value = detail.provider.capabilities.details === true
     providerName.value = detail.provider.name
     void analytics.track('offer_viewed', { offerId: id })

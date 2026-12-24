@@ -5,6 +5,12 @@
 </template>
 
 <script setup lang="ts">
+import { useCommerceAttribution } from '../composables/useCommerceAttribution'
+const commerceRoute = useRoute()
+const commerceAttribution = useCommerceAttribution()
+onMounted(() => commerceAttribution.capture(commerceRoute.query))
+watch(() => commerceRoute.query, query => commerceAttribution.capture(query))
+
 useSeoMeta({
   title: 'Trove — путешествия без лишней суеты',
   description: 'Trove собирает предложения для путешествий, сравнивает цены и помогает забронировать подходящий вариант.',

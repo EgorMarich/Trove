@@ -1,3 +1,5 @@
+import { paymentStore } from '../payments/store'
+import { assertNativeCheckout } from '../commerce/checkout'
 import { bookingStore } from './store'
 import { providerOrderRepository } from '../providers/orders'
 import type { BookingPreviewInput } from './types'
@@ -15,6 +17,7 @@ function assertPassengers(passengers: BookingPreviewInput['passengers']) {
 }
 
 export async function previewBooking(userId: string, input: BookingPreviewInput) {
+  assertNativeCheckout(input.providerId)
   const existing = await bookingStore.findByIdempotency(userId, input.idempotencyKey)
   if (existing?.previewToken && existing.previewExpiresAt && new Date(existing.previewExpiresAt) > new Date()) return existing
   const provider = providerById(input.providerId)
@@ -82,6 +85,10 @@ export async function confirmBooking(userId: string, bookingId: string, previewT
   const expected = booking.originalPrice
   if (check.price !== expected) { await bookingStore.transition(booking.id,'price_changed','PRICE_CHANGED',{expected,actual:check.price}); throw new Error('PRICE_CHANGED') }
   if (booking.paymentStatus !== 'paid') { await bookingStore.transition(booking.id,'pending_payment','PAYMENT_REQUIRED'); throw new Error('PAYMENT_REQUIRED') }
+  // Legacy paid orders may still be recovered, but a historical mock payment
+  // must not trigger a real provider order.
+  const payment = await paymentStore.findByBooking(booking.id)
+  if (booking.providerId !== 'mock-a' && (payment?.provider !== 'yookassa' || payment.status !== 'succeeded')) throw new Error('NATIVE_CHECKOUT_DISABLED')
   const bookingProvider = bookingProviderById(booking.providerId)
   if (!bookingProvider || !provider.capabilities.booking) { await bookingStore.transition(booking.id,'failed','NATIVE_BOOKING_UNAVAILABLE'); throw new Error('NATIVE_BOOKING_UNAVAILABLE') }
   if (booking.providerPreviewExpiresAt && new Date(booking.providerPreviewExpiresAt) <= new Date()) { await bookingStore.transition(booking.id,'expired','PROVIDER_PREVIEW_EXPIRED'); throw new Error('PROVIDER_PREVIEW_EXPIRED') }

@@ -8,6 +8,7 @@
         <NuxtLink to="/admin/bookings" active-class="active"><span>Бронирования</span></NuxtLink>
         <NuxtLink to="/admin/tours" active-class="active"><span>Туры</span></NuxtLink><NuxtLink to="/admin/providers" active-class="active"><span>Поставщики</span></NuxtLink>
         <NuxtLink to="/admin/guides" active-class="active"><span>Guides</span></NuxtLink><NuxtLink to="/admin/content" active-class="active"><span>Главная и акции</span></NuxtLink>
+        <NuxtLink v-if="admin.user.value?.role === 'admin'" to="/admin/commerce" active-class="active"><span>Партнёрские продажи</span></NuxtLink>
         <NuxtLink to="/admin/marketing" active-class="active"><span>Marketing OS</span></NuxtLink><NuxtLink to="/admin/audit" active-class="active"><span>Журнал действий</span></NuxtLink>
       </nav>
       <div class="sidebar-bottom"><NuxtLink to="/">← Вернуться на сайт</NuxtLink></div>
@@ -23,7 +24,7 @@
 </template>
 <script setup lang="ts">
 const route=useRoute(); const admin=useAdmin(); await admin.load().catch(()=>undefined)
-const titles:Record<string,string>={'/admin':'Dashboard','/admin/users':'Пользователи','/admin/bookings':'Бронирования','/admin/tours':'Туры','/admin/providers':'Поставщики','/admin/guides':'Guides','/admin/content':'Главная и акции','/admin/audit':'Журнал действий','/admin/marketing':'Marketing OS'}
+const titles:Record<string,string>={'/admin':'Dashboard','/admin/users':'Пользователи','/admin/bookings':'Бронирования','/admin/tours':'Туры','/admin/providers':'Поставщики','/admin/guides':'Guides','/admin/content':'Главная и акции','/admin/audit':'Журнал действий','/admin/marketing':'Marketing OS','/admin/commerce':'Партнёрские продажи'}
 const pageTitle=computed(()=>titles[route.path] || (route.path.startsWith('/admin/users/')?'Профиль пользователя':route.path.startsWith('/admin/guides/')?'Редактор статьи':route.path.startsWith('/admin/marketing/')?'Marketing OS':'Trove Admin'))
 const initials=computed(()=>`${admin.user.value?.firstName?.[0]??''}${admin.user.value?.lastName?.[0]??''}`.toUpperCase())
 </script>

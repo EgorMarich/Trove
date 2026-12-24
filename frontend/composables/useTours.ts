@@ -92,7 +92,7 @@ export const useTours = () => {
 
   onScopeDispose(() => { generation++; controller?.abort() })
 
-  const getDetail = async (id: string) => {
+  const getDetail = async (id: string): Promise<TourDetailResponse | null> => {
     try {
       return await api<TourDetailResponse>(`/api/tours/${id}`)
     } catch {

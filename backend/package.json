@@ -28,6 +28,7 @@
     "test:comparison": "tsx --test src/modules/comparisons/__tests__/comparison.test.mts",
     "test:radar": "tsx --test src/modules/radar/__tests__/radar.test.mts",
     "test:provider-protocol": "tsx --test src/modules/providers/__tests__/protocol.test.mts",
+    "test:commerce": "tsx --test src/modules/commerce/__tests__/commerce.test.mts",
     "providers:check": "tsx scripts/check-providers.ts"
   },
   "keywords": [],
