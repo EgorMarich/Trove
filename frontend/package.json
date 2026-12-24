@@ -2,12 +2,14 @@
   "name": "frontend",
   "type": "module",
   "private": true,
+  "packageManager": "pnpm@10.33.2",
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
+    "test:api": "node --test tests/api-base.test.mjs",
     "test:search": "node --test tests/catalog-query.test.mjs",
     "test:comparison": "node --test tests/comparison.test.mjs",
     "test:radar": "node --test tests/radar.test.mjs"

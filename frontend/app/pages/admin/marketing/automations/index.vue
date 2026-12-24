@@ -13,9 +13,9 @@ definePageMeta({ layout: 'admin', middleware: ['admin'] })
 const apiClient = useApi()
 const flows = ref<any[]>([]); const executions = ref<any[]>([]); const running = ref(false)
 const api = (path:string, options:any={}) => apiClient(`/api${path}`, options)
-const load = async () => { const [a,e] = await Promise.all([api('/marketing/automations'),api('/marketing/automations/executions?limit=30')]); flows.value=a.items; executions.value=e.items }
-const runDue = async () => { running.value=true; try { await api('/marketing/automations/run-due',{method:'POST'}); await load() } finally { running.value=false } }
-const changeStatus = async (id:string,status:string) => { await api(`/marketing/automations/${id}`,{method:'PATCH',body:{status}}); await load() }
+const load = async () => { const [a,e] = await Promise.all([api('/api/marketing/automations'),api('/api/marketing/automations/executions?limit=30')]); flows.value=a.items; executions.value=e.items }
+const runDue = async () => { running.value=true; try { await api('/api/marketing/automations/run-due',{method:'POST'}); await load() } finally { running.value=false } }
+const changeStatus = async (id:string,status:string) => { await api(`/api/marketing/automations/${id}`,{method:'PATCH',body:{status}}); await load() }
 const describe=(flow:any)=>`${flow.trigger.event} → ${flow.conditions.length ? 'проверить условия' : 'без дополнительных условий'} → ${flow.actions.map((x:any)=>x.type === 'marketing_message' ? x.channel : 'campaign draft').join(', ')}`
 onMounted(load)
 </script>

@@ -17,40 +17,25 @@ services:
   redis:
     image: redis:8-alpine
     restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
     command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}", "--appendonly", "yes"]
     volumes:
       - trove_redis_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a $$REDIS_PASSWORD ping | grep PONG"]
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
 
   migrate:
-    image: postgres:17-alpine
+    build:
+      context: ../backend
     restart: "no"
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
-    volumes:
-      - ../backend/db/migrations:/migrations:ro
-    command:
-      - /bin/sh
-      - -ec
-      - |
-        export PGPASSWORD="$$POSTGRES_PASSWORD"
-        psql "postgresql://$$POSTGRES_USER@postgres:5432/$$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now());"
-        for file in /migrations/*.sql; do
-          version="$$(basename "$$file")"
-          if psql "postgresql://$$POSTGRES_USER@postgres:5432/$$POSTGRES_DB" -tAc "SELECT 1 FROM schema_migrations WHERE version='$$version'" | grep -q 1; then
-            echo "Skipping $$version (already applied)"
-            continue
-          fi
-          echo "Applying $$version"
-          psql "postgresql://$$POSTGRES_USER@postgres:5432/$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f "$$file"
-          psql "postgresql://$$POSTGRES_USER@postgres:5432/$$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "INSERT INTO schema_migrations(version) VALUES ('$$version') ON CONFLICT DO NOTHING;"
-        done
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      DATABASE_SSL: "false"
+    command: ["node", "scripts/migrate.mjs"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -63,6 +48,7 @@ services:
       NODE_ENV: production
       PORT: 3001
       HOST: 0.0.0.0
+      TRUST_PROXY: "true"
       FRONTEND_ORIGIN: ${TROVE_ORIGIN:?set TROVE_ORIGIN}
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       DATABASE_SSL: "false"
@@ -70,13 +56,20 @@ services:
       DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-trove:}
-      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:?set PAYMENT_PROVIDER}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-disabled}
       YOOKASSA_API_URL: ${YOOKASSA_API_URL:-https://api.yookassa.ru/v3}
       YOOKASSA_SHOP_ID: ${YOOKASSA_SHOP_ID:-}
       YOOKASSA_SECRET_KEY: ${YOOKASSA_SECRET_KEY:-}
       PAYMENT_RETURN_URL: ${PAYMENT_RETURN_URL:-}
       YOOKASSA_RETURN_URL: ${YOOKASSA_RETURN_URL:-}
       MOCK_PAYMENT_WEBHOOK_SECRET: ${MOCK_PAYMENT_WEBHOOK_SECRET:-}
+      COMMERCE_AFFILIATE_ENABLED: ${COMMERCE_AFFILIATE_ENABLED:-false}
+      COMMERCE_TRAVELATA_LINK: ${COMMERCE_TRAVELATA_LINK:-}
+      COMMERCE_LEVEL_TRAVEL_LINK: ${COMMERCE_LEVEL_TRAVEL_LINK:-}
+      SLETAT_LOGIN: ${SLETAT_LOGIN:-}
+      SLETAT_PASSWORD: ${SLETAT_PASSWORD:-}
+      SLETAT_ACTUALIZATION_ENABLED: ${SLETAT_ACTUALIZATION_ENABLED:-false}
+      RADAR_WORKER_ENABLED: ${RADAR_WORKER_ENABLED:-false}
       BOOKING_API_BASE_URL: ${BOOKING_API_BASE_URL:-https://demandapi-sandbox.booking.com/3.2}
       BOOKING_API_KEY: ${BOOKING_API_KEY:-}
       BOOKING_AFFILIATE_ID: ${BOOKING_AFFILIATE_ID:-}
@@ -109,6 +102,7 @@ services:
       context: ../frontend
     restart: unless-stopped
     environment:
+      NUXT_API_INTERNAL_BASE_URL: http://backend:3001
       NUXT_PUBLIC_API_BASE_URL: /api
       NUXT_PUBLIC_SITE_URL: https://${TROVE_DOMAIN:?set TROVE_DOMAIN}
       NUXT_PUBLIC_USE_DEMO_FALLBACK: "false"

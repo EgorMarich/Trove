@@ -1,3 +1,4 @@
+import { assertNativeCheckout } from '../commerce/checkout'
 import { bookingStore } from '../bookings/store'
 import { audit } from '../security/audit'
 import { paymentStore } from './store'
@@ -10,6 +11,7 @@ const PAYMENT_TTL_MS = 30 * 60 * 1000
 export async function createPaymentIntent(userId: string, bookingId: string) {
   const booking = await bookingStore.find(bookingId)
   if (!booking || booking.userId !== userId) throw new Error('NOT_FOUND')
+  assertNativeCheckout(booking.providerId)
   if (['cancelled', 'failed', 'expired'].includes(booking.status)) throw new Error('BOOKING_NOT_PAYABLE')
   if (booking.paymentStatus === 'paid') throw new Error('ALREADY_PAID')
   const existing = await paymentStore.findByBooking(bookingId)

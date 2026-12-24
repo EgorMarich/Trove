@@ -19,6 +19,7 @@ check "backend readiness" "$TROVE_BASE_URL/api/ready" 200
 check "backend health" "$TROVE_BASE_URL/api/health" 200
 check "providers" "$TROVE_BASE_URL/api/providers" 200
 check "provider health" "$TROVE_BASE_URL/api/providers/health" 200
+check "commerce partners" "$TROVE_BASE_URL/api/commerce/partners" 200
 check "robots" "$TROVE_BASE_URL/robots.txt" 200
 check "sitemap" "$TROVE_BASE_URL/sitemap.xml" 200
 

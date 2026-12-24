@@ -4,6 +4,7 @@ import { yookassaPaymentProvider, yookassaPaymentProviderConfigured } from './yo
 
 export const paymentProviders: PaymentProvider[] = [mockPaymentProvider, ...(yookassaPaymentProviderConfigured ? [yookassaPaymentProvider] : [])]
 
-export function getPaymentProvider(id = process.env.PAYMENT_PROVIDER || 'mock-payment') {
+export function getPaymentProvider(id = process.env.PAYMENT_PROVIDER || (process.env.NODE_ENV === 'production' ? 'disabled' : 'mock-payment')) {
+  if (process.env.NODE_ENV === 'production' && id === 'mock-payment') return undefined
   return paymentProviders.find((provider) => provider.id === id)
 }

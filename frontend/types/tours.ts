@@ -109,7 +109,7 @@ export interface TourSearchResponse {
 
 export interface TourDetailResponse {
   item: Tour
-  provider: { id: string; name: string; capabilities: ProviderCapabilities }
+  provider: { id: string; name: string; capabilities: ProviderCapabilities; commerce?: { mode: 'search-only' | 'partner-search' | 'offer-redirect'; nativeCheckout: boolean } }
 }
 
 export interface PriceCheckResponse {
