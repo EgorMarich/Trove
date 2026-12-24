@@ -22,3 +22,5 @@ logs
 .env
 .env.*
 !.env.example
+!deploy/.env.production.example
+!deploy/.env.beta.example

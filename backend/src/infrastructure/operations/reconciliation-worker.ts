@@ -52,7 +52,11 @@ export function startReconciliationWorker() {
     logger.info('reconciliation worker disabled')
     return () => undefined
   }
-  timer = setInterval(() => void runReconciliationOnce(), intervalMs)
+  timer = setInterval(() => {
+    void runReconciliationOnce().catch(error => {
+      logger.error('reconciliation cycle failed', { error: error instanceof Error ? error.message : 'unknown' })
+    })
+  }, intervalMs)
   timer.unref()
   logger.info('reconciliation worker started', { intervalMs, batchSize })
   return () => {

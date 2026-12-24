@@ -6,6 +6,8 @@ export const redis = url
   ? new Redis(url, {
       maxRetriesPerRequest: 2,
       enableReadyCheck: true,
+      connectTimeout: 3000,
+      commandTimeout: 4000,
       lazyConnect: true,
     })
   : null
@@ -13,7 +15,6 @@ export const redis = url
 export async function getRedisHealth() {
   if (!redis) return { configured: false, ok: false }
   try {
-    if (redis.status === 'wait') await redis.connect()
     await redis.ping()
     return { configured: true, ok: true }
   } catch {

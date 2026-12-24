@@ -1,9 +1,9 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 RUN corepack enable
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --no-frozen-lockfile
 COPY . .
+# Nuxt prepare (postinstall) requires the actual config and application.
+RUN pnpm install --frozen-lockfile
 ENV NUXT_PUBLIC_API_BASE_URL=/api
 RUN pnpm build
 

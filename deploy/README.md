@@ -8,11 +8,11 @@ Production requires:
 
 - HTTPS domain in `TROVE_DOMAIN` / `TROVE_ORIGIN`.
 - PostgreSQL and Redis passwords that are not placeholders.
-- `PAYMENT_PROVIDER=yookassa` and valid YooKassa credentials.
-- `PAYMENT_RETURN_URL` using HTTPS.
+- `PAYMENT_PROVIDER=disabled` for the affiliate-only launch. YooKassa credentials are unnecessary unless reconciling existing valid transactions.
 - `NUXT_PUBLIC_USE_DEMO_FALLBACK=false`.
 - `OPS_METRICS_TOKEN` as a random secret.
-- Booking.com credentials only when native provider booking is enabled.
+- Keep `BOOKING_NATIVE_BOOKING_ENABLED=false`. Sletat and affiliate links are configured independently.
+- Public registration and password reset stay closed until a real verification delivery channel is implemented. Existing accounts and admin login continue to work.
 
 ## 2. Run preflight
 
@@ -22,8 +22,8 @@ From the repository root:
 set -a
 . ./deploy/.env.production
 set +a
-./deploy/preflight.sh
-./deploy/compose-preflight.sh
+sh deploy/preflight.sh
+sh deploy/compose-preflight.sh
 ```
 
 `compose-preflight.sh` validates the rendered Docker Compose configuration without starting services.
@@ -31,7 +31,7 @@ set +a
 ## 3. Start the stack
 
 ```sh
-docker compose --env-file .env.production -f docker-compose.production.yml up -d --build
+docker compose --env-file deploy/.env.production -f deploy/docker-compose.production.yml up -d --build
 ```
 
 The startup order is:
@@ -48,12 +48,12 @@ Frontend
 Caddy / HTTPS
 ```
 
-Database migrations are executed by the one-shot `migrate` service. Applied migration versions are stored in `schema_migrations`, so migrations are not replayed on every restart.
+Database migrations are executed by the one-shot `migrate` service using the same runner as `pnpm --dir backend db:migrate`. Applied versions are stored in `schema_migrations` with checksums for new records, and each migration and its version record commit atomically. Back up existing databases first; see `docs/production-readiness.md`.
 
 ## 4. Smoke test
 
 ```sh
-TROVE_BASE_URL=https://your-domain.example ./smoke.sh
+TROVE_BASE_URL=https://your-domain.example sh deploy/smoke.sh
 ```
 
 The smoke test verifies the public frontend, readiness, API health, providers, provider health, robots and sitemap.
@@ -90,7 +90,7 @@ BACKUP_FILE=./backups/trove-....dump \
 
 Keep Booking.com native booking disabled until the partner credentials, product access and required booking flow have been verified in the appropriate provider environment.
 
-For payments, keep YooKassa as the only production payment provider. A redirect back from the payment provider is not treated as payment proof; Trove reconciles the payment through the provider API and then continues the booking flow.
+Do not activate native checkout: the commerce policy rejects new real intents. Keep YooKassa credentials only if an existing legitimate transaction needs reconciliation; a redirect is never treated as payment proof.
 
 ## 7. Operational checks
 

@@ -17,7 +17,7 @@
     "test:journey": "tsx src/integration/full-booking-journey.ts",
     "test:all": "pnpm test && pnpm test:journey",
     "test:auth": "tsx src/modules/auth/__tests__/repository.ts",
-    "db:migrate": "tsx scripts/migrate.ts",
+    "db:migrate": "node scripts/migrate.mjs",
     "test:security": "tsx src/modules/security/__tests__/security.ts",
     "test:booking-sandbox": "tsx src/integration/booking-com-sandbox.ts",
     "test:real-preflight": "tsx src/integration/real-beta-preflight.ts",
@@ -29,6 +29,9 @@
     "test:radar": "tsx --test src/modules/radar/__tests__/radar.test.mts",
     "test:provider-protocol": "tsx --test src/modules/providers/__tests__/protocol.test.mts",
     "test:commerce": "tsx --test src/modules/commerce/__tests__/commerce.test.mts",
+    "test:migrations": "node --test scripts/tests/migration-runner.test.mjs",
+    "test:production": "tsx --test src/infrastructure/config/__tests__/production.test.mts",
+    "test:production-integration": "tsx --test src/integration/production-readiness.test.mts",
     "providers:check": "tsx scripts/check-providers.ts"
   },
   "keywords": [],

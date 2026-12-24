@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - trove_beta_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -17,38 +17,27 @@ services:
 
   redis:
     image: redis:8-alpine
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
     command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}", "--appendonly", "yes"]
     ports:
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
     volumes:
       - trove_beta_redis_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a $$REDIS_PASSWORD ping | grep PONG"]
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
       interval: 5s
       timeout: 3s
       retries: 20
 
   migrate:
-    image: postgres:17-alpine
+    build:
+      context: ../backend
+    restart: "no"
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
-    volumes:
-      - ../backend/db/migrations:/migrations:ro
-    command:
-      - /bin/sh
-      - -ec
-      - |
-        export PGPASSWORD="$$POSTGRES_PASSWORD"
-        psql "postgresql://$$POSTGRES_USER@postgres:5432/$$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now());"
-        for file in /migrations/*.sql; do
-          version="$$(basename "$$file")"
-          if psql "postgresql://$$POSTGRES_USER@postgres:5432/$$POSTGRES_DB" -tAc "SELECT 1 FROM schema_migrations WHERE version='$$version'" | grep -q 1; then continue; fi
-          echo "Applying $$version"
-          psql "postgresql://$$POSTGRES_USER@postgres:5432/$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f "$$file"
-          psql "postgresql://$$POSTGRES_USER@postgres:5432/$$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "INSERT INTO schema_migrations(version) VALUES ('$$version') ON CONFLICT DO NOTHING;"
-        done
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      DATABASE_SSL: "false"
+    command: ["node", "scripts/migrate.mjs"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -60,6 +49,7 @@ services:
       NODE_ENV: beta
       PORT: 3001
       HOST: 0.0.0.0
+      TRUST_PROXY: "false"
       FRONTEND_ORIGIN: ${TROVE_ORIGIN:-http://localhost:3000}
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       DATABASE_SSL: "false"
@@ -67,13 +57,15 @@ services:
       DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-trove-beta:}
-      PAYMENT_PROVIDER: mock-payment
-      MOCK_PAYMENT_WEBHOOK_SECRET: ${MOCK_PAYMENT_WEBHOOK_SECRET:?set MOCK_PAYMENT_WEBHOOK_SECRET}
+      PAYMENT_PROVIDER: disabled
+      MOCK_PAYMENT_WEBHOOK_SECRET: ${MOCK_PAYMENT_WEBHOOK_SECRET:-}
       COMMERCE_AFFILIATE_ENABLED: ${COMMERCE_AFFILIATE_ENABLED:-false}
       COMMERCE_TRAVELATA_LINK: ${COMMERCE_TRAVELATA_LINK:-}
       COMMERCE_LEVEL_TRAVEL_LINK: ${COMMERCE_LEVEL_TRAVEL_LINK:-}
       SLETAT_LOGIN: ${SLETAT_LOGIN:-}
       SLETAT_PASSWORD: ${SLETAT_PASSWORD:-}
+      SLETAT_ACTUALIZATION_ENABLED: ${SLETAT_ACTUALIZATION_ENABLED:-false}
+      RADAR_WORKER_ENABLED: ${RADAR_WORKER_ENABLED:-false}
       BOOKING_API_BASE_URL: ${BOOKING_API_BASE_URL:-https://demandapi-sandbox.booking.com/3.2}
       BOOKING_API_KEY: ${BOOKING_API_KEY:-}
       BOOKING_AFFILIATE_ID: ${BOOKING_AFFILIATE_ID:-}
@@ -89,7 +81,7 @@ services:
       RECONCILIATION_BATCH_SIZE: ${RECONCILIATION_BATCH_SIZE:-20}
       OPS_METRICS_TOKEN: ${OPS_METRICS_TOKEN:?set OPS_METRICS_TOKEN}
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     depends_on:
       postgres:
         condition: service_healthy
@@ -107,11 +99,12 @@ services:
     build:
       context: ../frontend
     environment:
+      NUXT_API_INTERNAL_BASE_URL: http://backend:3001
       NUXT_PUBLIC_API_BASE_URL: ${NUXT_PUBLIC_API_BASE_URL:-http://localhost:3001}
       NUXT_PUBLIC_SITE_URL: ${NUXT_PUBLIC_SITE_URL:-http://localhost:3000}
       NUXT_PUBLIC_USE_DEMO_FALLBACK: "false"
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       backend:
         condition: service_healthy

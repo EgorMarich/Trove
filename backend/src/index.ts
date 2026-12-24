@@ -1,3 +1,5 @@
+import { publicContactDeliveryAvailable, registrationResponse } from './modules/auth/public-policy'
+import { rateLimitIdentity } from './modules/security/client-ip'
 import { commerceMode, parseClick } from './modules/commerce/model'
 import { createCommerceClick, listCommercePartners } from './modules/commerce/service'
 import { recordBannerEvent } from './modules/content/service'
@@ -57,7 +59,7 @@ const app = new Hono()
 const SESSION_COOKIE = process.env.NODE_ENV === 'production' ? '__Host-trove_session' : 'trove_session'
 const allowedOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:3000'
 app.use('/api/*', securityMiddleware)
-app.use('/api/*', cors({ origin: allowedOrigin, credentials: true, allowHeaders: ['Content-Type', 'X-CSRF-Token', 'X-Trove-Session'], allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] }))
+app.use('/api/*', cors({ origin: allowedOrigin, credentials: true, allowHeaders: ['Content-Type', 'X-CSRF-Token', 'X-Trove-Session', 'Idempotency-Key'], allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] }))
 const api = app.basePath('/api')
 api.route('/admin', adminRoutes)
 api.route('/content', contentRoutes)
@@ -66,12 +68,11 @@ contentEngineRoutes(api)
 
 function number(value: string | undefined) { if (value === undefined || value === '') return undefined; const parsed = Number(value); return Number.isFinite(parsed) ? parsed : undefined }
 function requestIp(c: Context): string {
-  return c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
-    || c.req.header('x-real-ip')
-    || 'unknown'
+  const connection = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined
+  return rateLimitIdentity(c.req.header('x-forwarded-for'), connection?.incoming?.socket?.remoteAddress, process.env.TRUST_PROXY === 'true')
 }
 async function tooMany(c: Context, key: string, limit: number, windowMs: number) { const result = await consumeRateLimit(`${requestIp(c)}:${key}`, limit, windowMs); if (!result.allowed) { c.header('Retry-After', String(result.retryAfter)); return c.json({ error:'RATE_LIMITED', retryAfter:result.retryAfter }, 429) } return null }
-async function currentUser(c: Context) { const id = getCookie(c, SESSION_COOKIE); const session = id ? await authRepository.findSession(id) : undefined; if (!session) return undefined; const user = await authRepository.findUserById(session.userId); return user ? { session, user } : undefined }
+async function currentUser(c: Context) { const id = getCookie(c, SESSION_COOKIE); const session = id ? await authRepository.findSession(id) : undefined; if (!session) return undefined; const user = await authRepository.findUserById(session.userId); return user?.status === 'active' ? { session, user } : undefined }
 
 api.get('/commerce/partners', c => {
   c.header('Cache-Control', 'no-store')
@@ -109,7 +110,7 @@ api.get('/ops/metrics', async (c) => {
 api.get('/health', async (c) => {
   const [database, redis] = await Promise.all([getDatabaseHealth(), getRedisHealth()])
   const paymentProvider = getPaymentProvider()
-  return c.json({ ok:true, service:'trove-api', providers:providers.map((provider)=>provider.id), payment:{ configured:Boolean(paymentProvider), provider:paymentProvider?.id ?? null }, infrastructure:{ database, redis } })
+  return c.json({ ok:true, service:'trove-api', providers:providers.map((provider)=>provider.id), payment:{ configured:Boolean(paymentProvider), provider:paymentProvider?.id ?? null, newRealCheckout:false }, infrastructure:{ database, redis } })
 })
 api.get('/providers', (c) => c.json({ items:providers.map((provider)=>({id:provider.id,name:provider.name,capabilities:provider.capabilities,enabled:'enabled' in provider ? Boolean(provider.enabled) : true})) }))
 api.get('/providers/health', async (c) => c.json({ items: await getProviderHealth() }))
@@ -276,16 +277,17 @@ api.get('/tours/:id/redirect', async (c) => { const providerId=c.req.query('prov
 api.get('/tours/:id', async (c) => { for(const provider of providers){const offer=await provider.getOffer(c.req.param('id')); if(offer)return c.json({item:offer,provider:{id:provider.id,name:provider.name,capabilities:provider.capabilities,commerce:commerceMode(provider.id,provider.capabilities,offer.inventory)}})} return c.json({error:'Tour not found'},404) })
 
 api.post('/auth/register', async (c) => {
+  if (!publicContactDeliveryAvailable()) return c.json({ error: 'AUTH_CONTACT_DELIVERY_UNAVAILABLE' }, 503)
   const limited=await tooMany(c,'register',5,15*60*1000); if(limited)return limited
   const body=await c.req.json().catch(()=>null) as Record<string,unknown>|null
   if(!body || typeof body.firstName!=='string' || typeof body.password!=='string' || body.password.length<8 || (typeof body.email!=='string' && typeof body.phone!=='string')) return c.json({error:'INVALID_INPUT'},400)
-  try { const result=await register({ firstName:body.firstName, email:typeof body.email==='string'?body.email:undefined, phone:typeof body.phone==='string'?body.phone:undefined, password:body.password, marketingEmailConsent:body.marketingEmailConsent===true, marketingSmsConsent:body.marketingSmsConsent===true }); audit({type:'REGISTERED',userId:result.user.id,ip:requestIp(c)}); return c.json({ ...result, demoOnlyVerificationCode: process.env.NODE_ENV==='production' ? undefined : result.verificationCode },201) } catch(error) { const code=error instanceof Error?error.message:'REGISTER_FAILED'; if(code==='CONTACT_ALREADY_EXISTS')return c.json({error:code},409); return c.json({error:code},400) }
+  try { const result=await register({ firstName:body.firstName, email:typeof body.email==='string'?body.email:undefined, phone:typeof body.phone==='string'?body.phone:undefined, password:body.password, marketingEmailConsent:body.marketingEmailConsent===true, marketingSmsConsent:body.marketingSmsConsent===true }); audit({type:'REGISTERED',userId:result.user.id,ip:requestIp(c)}); return c.json(registrationResponse(result),201) } catch(error) { const code=error instanceof Error?error.message:'REGISTER_FAILED'; if(code==='CONTACT_ALREADY_EXISTS')return c.json({error:code},409); return c.json({error:code},400) }
 })
 
 api.post('/auth/verify', async (c) => { const limited=await tooMany(c,'verify',8,15*60*1000); if(limited)return limited; const body=await c.req.json().catch(()=>null) as Record<string,unknown>|null; if(!body||typeof body.code!=='string'||!['EMAIL_VERIFICATION','PHONE_VERIFICATION'].includes(String(body.type)))return c.json({error:'INVALID_INPUT'},400); const user=await verifyContact(body.code,String(body.type) as 'EMAIL_VERIFICATION'|'PHONE_VERIFICATION'); if(!user)return c.json({error:'INVALID_OR_EXPIRED_CODE'},400); audit({type:'CONTACT_VERIFIED',userId:user.id,ip:requestIp(c)}); return c.json({user:publicUser(user)}) })
 
 api.post('/auth/login', async (c) => { const limited=await tooMany(c,'login',10,15*60*1000); if(limited)return limited; const body=await c.req.json().catch(()=>null) as Record<string,unknown>|null; if(!body||typeof body.identifier!=='string'||typeof body.password!=='string')return c.json({error:'INVALID_INPUT'},400); const result=await login(body.identifier,body.password,{userAgent:c.req.header('user-agent'),ip:requestIp(c)}); if(!result){audit({type:'LOGIN_FAILED',ip:requestIp(c)}); return c.json({error:'INVALID_CREDENTIALS'},401)} setCookie(c,SESSION_COOKIE,result.session.id,{httpOnly:true,secure:process.env.NODE_ENV === 'production',sameSite:'Lax',path:'/',maxAge:60*60*24*30}); audit({type:'LOGIN_SUCCESS',userId:result.user.id,ip:requestIp(c)}); return c.json({user:publicUser(result.user)}) })
-api.post('/auth/logout',async(c)=>{const id=getCookie(c,SESSION_COOKIE);const active=await currentUser(c);if(id)await authRepository.revokeSession(id);deleteCookie(c,SESSION_COOKIE,{path:'/'});if(active)audit({type:'LOGOUT',userId:active.user?.id,ip:requestIp(c)});return c.json({ok:true})})
+api.post('/auth/logout',async(c)=>{const id=getCookie(c,SESSION_COOKIE);const active=await currentUser(c);if(id)await authRepository.revokeSession(id);deleteCookie(c,SESSION_COOKIE,{path:'/',secure:process.env.NODE_ENV==='production',httpOnly:true,sameSite:'Lax'});if(active)audit({type:'LOGOUT',userId:active.user?.id,ip:requestIp(c)});return c.json({ok:true})})
 api.get('/auth/me',async(c)=>{const active=await currentUser(c);if(!active?.user)return c.json({user:null});return c.json({user:publicUser(active.user)})})
 
 api.get('/me/loyalty',async(c)=>{ const user=await requireUser(c); if(!user)return c.json({error:'UNAUTHORIZED'},401); return c.json({item:getLoyaltyProfile(await bookingStore.findByUser(user.id),user.id)}) })
@@ -411,7 +413,7 @@ api.patch('/me/preferences', async (c) => {
   if (!body) return c.json({ error: 'INVALID_INPUT' }, 400)
   return c.json({ preferences: personalizationStore.updatePreferences(user.id, body as never) })
 })
-api.post('/auth/forgot-password',async(c)=>{const limited=await tooMany(c,'forgot-password',5,15*60*1000);if(limited)return limited;const body=await c.req.json().catch(()=>null) as Record<string,unknown>|null;const identifier=body&&typeof body.identifier==='string'?body.identifier:'';if(!identifier)return c.json({error:'INVALID_INPUT'},400);const code=await requestPasswordReset(identifier);audit({type:'PASSWORD_RESET_REQUESTED',ip:requestIp(c)});return c.json({ok:true,demoOnlyResetCode:process.env.NODE_ENV==='production'?undefined:code})})
+api.post('/auth/forgot-password',async(c)=>{if(!publicContactDeliveryAvailable())return c.json({error:'AUTH_CONTACT_DELIVERY_UNAVAILABLE'},503);const limited=await tooMany(c,'forgot-password',5,15*60*1000);if(limited)return limited;const body=await c.req.json().catch(()=>null) as Record<string,unknown>|null;const identifier=body&&typeof body.identifier==='string'?body.identifier:'';if(!identifier)return c.json({error:'INVALID_INPUT'},400);const code=await requestPasswordReset(identifier);audit({type:'PASSWORD_RESET_REQUESTED',ip:requestIp(c)});return c.json({ok:true,demoOnlyResetCode:process.env.NODE_ENV==='production'?undefined:code})})
 api.post('/auth/reset-password',async(c)=>{const limited=await tooMany(c,'reset-password',5,15*60*1000);if(limited)return limited;const body=await c.req.json().catch(()=>null) as Record<string,unknown>|null;if(!body||typeof body.code!=='string'||typeof body.password!=='string'||body.password.length<8)return c.json({error:'INVALID_INPUT'},400);const user=await resetPassword(body.code,body.password);if(!user)return c.json({error:'INVALID_OR_EXPIRED_CODE'},400);audit({type:'PASSWORD_RESET_COMPLETED',userId:user.id,ip:requestIp(c)});return c.json({ok:true})})
 
 export type AppType = typeof app

@@ -1,0 +1,97 @@
+name: Trove readiness
+on:
+  pull_request:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+concurrency:
+  group: readiness-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: trove_ci
+          POSTGRES_USER: trove
+          POSTGRES_PASSWORD: trove_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U trove -d trove_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NODE_ENV: test
+      PAYMENT_PROVIDER: disabled
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.33.2'
+      - run: pnpm --dir backend install --frozen-lockfile
+      - run: pnpm --dir backend type-check
+      - run: pnpm --dir backend build
+      - run: pnpm --dir backend test:migrations
+      - run: pnpm --dir backend test:production
+      - run: pnpm --dir backend test:commerce
+      - run: pnpm --dir backend test:provider-protocol
+      - run: pnpm --dir backend test:search
+      - run: pnpm --dir backend test:comparison
+      - run: pnpm --dir backend test:radar
+      - name: Migrate twice and verify commercial boundaries with disposable DB
+        env:
+          DATABASE_URL: postgres://trove:trove_ci@127.0.0.1:5432/trove_ci
+          REDIS_URL: redis://127.0.0.1:6379
+          REDIS_KEY_PREFIX: 'trove-ci:'
+          TROVE_DISPOSABLE_TEST_DB: 'true'
+        run: |
+          pnpm --dir backend db:migrate
+          pnpm --dir backend db:migrate
+          pnpm --dir backend test:production-integration
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.33.2'
+      - run: pnpm --dir frontend install --frozen-lockfile
+      - run: pnpm --dir frontend test:api
+      - run: pnpm --dir frontend test:search
+      - run: pnpm --dir frontend test:comparison
+      - run: pnpm --dir frontend test:radar
+      - run: pnpm --dir frontend build
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TROVE_DOMAIN: trove.example.com
+      TROVE_ORIGIN: https://trove.example.com
+      NUXT_PUBLIC_SITE_URL: https://trove.example.com
+      POSTGRES_DB: trove_ci
+      POSTGRES_USER: trove
+      POSTGRES_PASSWORD: ci_fixture_password
+      REDIS_PASSWORD: ci_fixture_redis_password
+      OPS_METRICS_TOKEN: ci_fixture_metrics_token_123456
+      PAYMENT_PROVIDER: disabled
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh deploy/preflight.sh
+      - run: docker compose -f deploy/docker-compose.production.yml config --quiet
+      - run: docker compose -f deploy/docker-compose.beta.yml config --quiet

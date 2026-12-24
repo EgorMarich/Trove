@@ -9,7 +9,7 @@ import { audit } from '../security/audit'
 import { canAccessAdmin, canManageGuides, canManageTours, canManageUsers, deleteGuide, getDashboard, getDashboardTrends, getGuide, getUserDetails, getBookingDetails, listGuides, listUsers, listBookings, listAuditEvents, saveGuide, updateUserAdmin, listAdminTours, getAdminTour, saveAdminTour, listAdminProviders, listPromotions, getPromotion, savePromotion, deletePromotion, listHomepageBlocks, getHomepageBlock, saveHomepageBlock, deleteHomepageBlock } from './service'
 
 const SESSION_COOKIE = process.env.NODE_ENV === 'production' ? '__Host-trove_session' : 'trove_session'
-async function activeUser(c:any){const id=getCookie(c,SESSION_COOKIE);if(!id)return null;const session=await authRepository.findSession(id);if(!session)return null;const user=await authRepository.findUserById(session.userId);return user??null}
+async function activeUser(c:any){const id=getCookie(c,SESSION_COOKIE);if(!id)return null;const session=await authRepository.findSession(id);if(!session)return null;const user=await authRepository.findUserById(session.userId);return user?.status==='active'?user:null}
 function denied(c:any){return c.json({error:'FORBIDDEN'},403)}
 
 export const adminRoutes = new Hono()
