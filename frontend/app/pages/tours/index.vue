@@ -132,12 +132,14 @@ import InfiniteTours from '@features/pagination/InfiniteTours.vue'
 import DateRangePicker, { type DateRangeValue } from '@shared/ui/datePicker/DateRangePicker.vue'
 import Checkbox from '@shared/ui/checkbox/Checkbox.vue'
 import { useTours } from '../../../composables/useTours'
+import { useAnalytics } from '../../../composables/useAnalytics'
 import { useAuth } from '../../../composables/useAuth'
 import { usePersonalization } from '../../../composables/usePersonalization'
 import { buildCatalogQuery, catalogSearchParams, parseCatalogQuery, PRICE_MIN, PRICE_MAX, MAX_COUNTRIES, DEPARTURES, type CatalogFilters } from '../../../features/filters/model/catalogQuery'
 
 const route = useRoute()
 const router = useRouter()
+const analytics = useAnalytics()
 const { countries, load: loadCountriesList } = useCountries()
 const { tours, total, providers, requestedProviders, providerStatus, limited, loading, error, search, hasMore, loadMore, retry } = useTours()
 const auth = useAuth()
@@ -267,7 +269,10 @@ async function saveCurrentSearch() {
     savingSearch.value = false
   }
 }
-const load = () => search(catalogSearchParams(applied.value))
+const load = () => {
+  void analytics.track('catalog_search_started')
+  return search(catalogSearchParams(applied.value))
+}
 let mounted = false
 watch(signature, () => {
   draft.value = parseCatalogQuery(route.query)

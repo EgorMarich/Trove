@@ -39,6 +39,8 @@ import { securityMiddleware } from './modules/security/http'
 import { getPaymentProvider } from './modules/payments/providers'
 import { metricsSnapshot } from './infrastructure/observability/metrics'
 import { recordAnalyticsEvent } from './modules/analytics/events'
+import { clientStage, conversionOnlyEvent, parseJourney } from './modules/analytics/conversion-model'
+import { recordConversion, recordPartnerConversion } from './modules/analytics/conversion-service'
 import { adminRoutes } from './modules/admin/routes'
 import { contentRoutes } from './modules/content/routes'
 import { trackMarketingEvent } from './modules/marketing/service'
@@ -83,10 +85,15 @@ api.post('/commerce/clicks', bodyLimit({ maxSize: 4096 }), async c => {
   if (c.req.header('origin') && c.req.header('origin') !== allowedOrigin) return c.json({ error: 'FORBIDDEN' }, 403)
   const limited = await tooMany(c, 'commerce-click', 15, 60_000)
   if (limited) return limited
-  const input = parseClick(await c.req.json().catch(() => null))
+  const body = await c.req.json().catch(() => null) as Record<string, unknown> | null
+  const input = parseClick(body)
   if (!input) return c.json({ error: 'INVALID_INPUT' }, 400)
   try {
-    return c.json(await createCommerceClick(input), 201)
+    const result = await createCommerceClick(input)
+    const journey = parseJourney(body?.conversion)
+    // Recording analytics must never prevent a valid attributed partner link.
+    if (journey) await recordPartnerConversion(journey, result.clickId).catch(() => undefined)
+    return c.json(result, 201)
   } catch (error) {
     const code = error instanceof Error ? error.message : ''
     if (code === 'OFFER_UNAVAILABLE') return c.json({ error: code }, 409)
@@ -114,11 +121,24 @@ api.get('/health', async (c) => {
 })
 api.get('/providers', (c) => c.json({ items:providers.map((provider)=>({id:provider.id,name:provider.name,capabilities:provider.capabilities,enabled:'enabled' in provider ? Boolean(provider.enabled) : true})) }))
 api.get('/providers/health', async (c) => c.json({ items: await getProviderHealth() }))
-api.post('/events', async (c) => {
+api.post('/events', bodyLimit({ maxSize: 8192 }), async (c) => {
+  if (c.req.header('origin') && c.req.header('origin') !== allowedOrigin) return c.json({ error: 'FORBIDDEN' }, 403)
   const limited = await tooMany(c, 'events', 60, 60 * 1000)
   if (limited) return limited
-  const body = await c.req.json().catch(() => null) as { event?: unknown; payload?: unknown } | null
+  const body = await c.req.json().catch(() => null) as { event?: unknown; payload?: unknown; conversion?: unknown } | null
   if (!body || typeof body.event !== 'string' || body.event.length > 64 || (body.payload !== undefined && (typeof body.payload !== 'object' || body.payload === null || Array.isArray(body.payload)))) return c.json({ error: 'INVALID_INPUT' }, 400)
+  const payload = (body.payload || {}) as Record<string, unknown>
+  const stage = clientStage(body.event, payload)
+  const journey = parseJourney(body.conversion)
+  if (conversionOnlyEvent(body.event)) {
+    if (!stage || !journey) return c.json({ error: 'INVALID_INPUT' }, 400)
+    try {
+      await recordConversion(journey, stage)
+      return c.json({ ok: true }, 202)
+    } catch { return c.json({ error: 'CONVERSION_UNAVAILABLE' }, 503) }
+  }
+  // Keep legacy CRM/marketing events independent from the new aggregate model.
+  if (stage && journey) await recordConversion(journey, stage).catch(() => undefined)
   const active = await currentUser(c)
   try {
     if (body.event === "banner_impression" || body.event === "banner_click") {

@@ -7,20 +7,22 @@
           <h1>Маркетинг, который<br /><em>смотрит на данные.</em></h1>
           <p>Собираем поведение пользователей, находим возможности роста и превращаем их в кампании, автоматизации и контент.</p>
         </div>
-        <div class="hero-actions"><NuxtLink to="/admin/marketing/campaigns" class="primary">Создать кампанию</NuxtLink><NuxtLink to="/admin/marketing/ai" class="secondary">Спросить AI</NuxtLink></div>
+        <div class="hero-actions"><NuxtLink to="/admin/marketing/campaigns" class="primary">Создать кампанию</NuxtLink><NuxtLink to="/admin/marketing/analytics" class="secondary">Конверсия и UTM</NuxtLink><NuxtLink to="/admin/marketing/ai" class="secondary">Спросить AI</NuxtLink></div>
       </header>
 
       <nav class="subnav">
         <NuxtLink to="/admin/marketing">Overview</NuxtLink><NuxtLink to="/admin/marketing/campaigns">Кампании</NuxtLink><NuxtLink to="/admin/marketing/audiences">Аудитории</NuxtLink><NuxtLink to="/admin/marketing/automations">Автоматизации</NuxtLink><NuxtLink to="/admin/marketing/content">Контент</NuxtLink><NuxtLink to="/admin/marketing/analytics">Аналитика</NuxtLink><NuxtLink to="/admin/marketing/ai">AI</NuxtLink><NuxtLink to="/admin/marketing/customers">Customers</NuxtLink><NuxtLink to="/admin/marketing/intent">Intent</NuxtLink>
       </nav>
 
-      <section class="metric-grid">
+      <p v-if="overviewError" role="alert">Не удалось загрузить маркетинговые события. <NuxtLink to="/admin/marketing/analytics">Открыть отчёт конверсии</NuxtLink></p>
+      <p v-else-if="!overviewReady" role="status">Загружаем маркетинговые события…</p>
+      <section v-if="overviewReady" class="metric-grid">
         <article v-for="metric in metrics" :key="metric.label" class="metric"><span>{{ metric.label }}</span><strong>{{ metric.value }}</strong><small>{{ metric.note }}</small></article>
       </section>
 
-      <section class="content-grid">
-        <div class="panel funnel"><div class="panel-head"><div><span class="eyebrow">FUNNEL</span><h2>От интереса до бронирования</h2></div><span class="live">● LIVE DATA</span></div><div v-for="item in funnel" :key="item.label" class="funnel-row"><div><span>{{ item.label }}</span><b>{{ item.value.toLocaleString('ru-RU') }}</b></div><div class="bar"><i :style="{width: `${item.percent}%`}"></i></div><small>{{ item.percent }}%</small></div></div>
-        <div class="panel opportunities"><div class="panel-head"><div><span class="eyebrow">AI INSIGHTS</span><h2>Что стоит сделать</h2></div></div><article v-for="item in opportunities" :key="item.id" class="opportunity" :class="item.severity"><div class="dot"></div><div><strong>{{ item.title }}</strong><p>{{ item.description }}</p><NuxtLink :to="item.action === 'Создать кампанию' ? '/admin/marketing/campaigns' : '/admin/marketing/ai'">{{ item.action }} →</NuxtLink></div></article></div>
+      <section v-if="overviewReady" class="content-grid">
+        <div class="panel funnel"><div class="panel-head"><div><span class="eyebrow">СОБЫТИЯ</span><h2>Активность маркетинга</h2></div><NuxtLink to="/admin/marketing/analytics">Воронка сессий →</NuxtLink></div><div v-for="item in activity" :key="item.label" class="funnel-row"><div><span>{{ item.label }}</span><b>{{ item.value.toLocaleString('ru-RU') }}</b></div></div><p>Это отдельные события, не последовательная воронка. Подтверждённые партнёрские заказы и комиссия доступны в отчётах конверсии.</p></div>
+        <div class="panel opportunities"><div class="panel-head"><div><span class="eyebrow">ИДЕИ КАМПАНИЙ</span><h2>Что можно попробовать</h2></div></div><article v-for="item in opportunities" :key="item.id" class="opportunity" :class="item.severity"><div class="dot"></div><div><strong>{{ item.title }}</strong><p>{{ item.description }}</p><NuxtLink :to="item.action === 'Создать кампанию' ? '/admin/marketing/campaigns' : '/admin/marketing/ai'">{{ item.action }} →</NuxtLink></div></article></div>
       </section>
 
       <section class="panel next"><div><span class="eyebrow">MARKETING LOOP</span><h2>События → аудитории → кампании → результат</h2><p>Это фундамент, на котором дальше можно строить персональные сценарии, win-back, price alerts, контент и контролируемую работу с рекламными каналами.</p></div><div class="loop"><span>EVENTS</span><b>→</b><span>AUDIENCES</span><b>→</b><span>CAMPAIGNS</span><b>→</b><span>REVENUE</span></div></section>
@@ -32,14 +34,16 @@
 definePageMeta({ layout: 'admin', middleware: ['admin'] })
 const api = useApi()
 const overview = ref<any>({ visitors:0, searches:0, tourViews:0, bookingStarts:0, bookings:0, conversionRate:0, attributedRevenue:0, audiences:0, activeCampaigns:0, opportunities:[] })
-onMounted(async () => { try { overview.value = await api('/api/marketing/overview') } catch { /* admin guard handles access */ } })
+const overviewReady = ref(false)
+const overviewError = ref(false)
+onMounted(async () => { try { overview.value = await api('/api/marketing/overview'); overviewReady.value = true } catch { overviewError.value = true } })
 const metrics = computed(() => [
-  { label:'Посетители', value: overview.value.visitors.toLocaleString('ru-RU'), note:'за выбранный период' },
+  { label:'ID маркетинговых сессий', value: overview.value.visitors.toLocaleString('ru-RU'), note:'не уникальные люди' },
   { label:'Поиски', value: overview.value.searches.toLocaleString('ru-RU'), note:'сигнал интереса' },
-  { label:'Бронирования', value: overview.value.bookings.toLocaleString('ru-RU'), note:`конверсия ${overview.value.conversionRate}%` },
-  { label:'Marketing revenue', value:`₽${Math.round(overview.value.attributedRevenue/1000)}K`, note:`${overview.value.activeCampaigns} активных кампаний` },
+  { label:'События booking', value: overview.value.bookings.toLocaleString('ru-RU'), note:'не отчёт партнёров' },
+  { label:'Активные кампании', value: overview.value.activeCampaigns.toLocaleString('ru-RU'), note:'комиссия в отчёте конверсии' },
 ])
-const funnel = computed(() => { const v=overview.value; const max=Math.max(v.visitors,1); return [{label:'Посетители',value:v.visitors,percent:100},{label:'Поиск',value:v.searches,percent:Math.round(v.searches/max*100)},{label:'Просмотр тура',value:v.tourViews,percent:Math.round(v.tourViews/max*100)},{label:'Начали booking',value:v.bookingStarts,percent:Math.round(v.bookingStarts/max*100)},{label:'Бронирование',value:v.bookings,percent:Math.round(v.bookings/max*100)}] })
+const activity = computed(() => { const v=overview.value; return [{label:'Поиск',value:v.searches},{label:'Просмотр тура',value:v.tourViews},{label:'Начали booking',value:v.bookingStarts},{label:'События booking_confirmed',value:v.bookings}] })
 const opportunities = computed(() => overview.value.opportunities || [])
 </script>
 <style scoped lang="scss">

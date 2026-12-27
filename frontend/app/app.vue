@@ -5,11 +5,18 @@
 </template>
 
 <script setup lang="ts">
+import { useAnalytics } from '../composables/useAnalytics'
+import { publicJourneyPath } from '../shared/analytics/journey'
 import { useCommerceAttribution } from '../composables/useCommerceAttribution'
 const commerceRoute = useRoute()
 const commerceAttribution = useCommerceAttribution()
-onMounted(() => commerceAttribution.capture(commerceRoute.query))
-watch(() => commerceRoute.query, query => commerceAttribution.capture(query))
+const analytics = useAnalytics()
+const captureVisit = () => {
+  commerceAttribution.capture(commerceRoute.query)
+  if (publicJourneyPath(commerceRoute.path)) void analytics.track('conversion_visit')
+}
+onMounted(captureVisit)
+watch(() => commerceRoute.fullPath, captureVisit)
 
 useSeoMeta({
   title: 'Trove — путешествия без лишней суеты',

@@ -1,3 +1,4 @@
+import { browserJourney, shouldAttachJourney } from '../shared/analytics/journey'
 import { normalizeApiBase, validApiPath } from '../shared/api/base'
 
 function readCookie(name: string) {
@@ -35,6 +36,12 @@ export const useApi = () => {
       const csrf = readCookie('trove_csrf')
       if (csrf) headers.set('X-CSRF-Token', csrf)
       options.headers = headers
+      // Only these first-party POSTs receive the independent, short-lived journey.
+      // Other API payloads and the existing commercial attribution stay unchanged.
+      if (import.meta.client && shouldAttachJourney(request, options.method, options.body)) {
+        const conversion = browserJourney()
+        if (conversion) options.body = { ...(options.body as Record<string, unknown>), conversion }
+      }
     },
     onResponse({ response }) {
       // SSR receives a CSRF cookie from the trusted backend, but the browser

@@ -45,6 +45,7 @@ jobs:
       - run: pnpm --dir backend build
       - run: pnpm --dir backend test:migrations
       - run: pnpm --dir backend test:production
+      - run: pnpm --dir backend test:conversion-analytics
       - run: pnpm --dir backend test:commerce
       - run: pnpm --dir backend test:provider-protocol
       - run: pnpm --dir backend test:search
@@ -72,6 +73,7 @@ jobs:
         with:
           version: '10.33.2'
       - run: pnpm --dir frontend install --frozen-lockfile
+      - run: node --test frontend/tests/journey.test.mjs
       - run: pnpm --dir frontend test:api
       - run: pnpm --dir frontend test:search
       - run: pnpm --dir frontend test:comparison
