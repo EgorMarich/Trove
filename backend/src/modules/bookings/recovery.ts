@@ -24,6 +24,7 @@ export async function reconcileBooking(userId: string, bookingId: string) {
     if (remote.status === 'confirmed') {
       await providerOrderRepository.upsert({ ...providerOrder, status: 'confirmed', providerRequestId: remote.providerRequestId ?? providerOrder.providerRequestId })
       const updated = await bookingStore.patch(booking.id, { providerOrderId: providerOrder.providerOrderId, providerRequestId: remote.providerRequestId ?? providerOrder.providerRequestId, paymentStatus: 'paid' })!
+      if (!updated) throw new Error('NOT_FOUND')
       await bookingStore.transition(updated.id, 'confirmed', 'PROVIDER_RECONCILED', { providerOrderId: providerOrder.providerOrderId })
       return { booking: await bookingStore.find(booking.id), status: 'confirmed' as const, source: 'provider' as const }
     }

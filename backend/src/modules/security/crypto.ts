@@ -1,7 +1,13 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
-import { promisify } from 'node:util'
 
-const scrypt = promisify(scryptCallback)
+function scrypt(password: string, salt: Buffer, length: number, options: import('node:crypto').ScryptOptions) {
+  return new Promise<Buffer>((resolve, reject) => {
+    scryptCallback(password, salt, length, options, (error, key) => {
+      if (error) reject(error)
+      else resolve(key)
+    })
+  })
+}
 const KEY_LENGTH = 64
 const SCRYPT_OPTIONS = { N: 16384, r: 8, p: 1, maxmem: 32 * 1024 * 1024 }
 

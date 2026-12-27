@@ -191,7 +191,7 @@ export async function getIntentOverview() {
   )
   const destinations = new Map<string, number>()
   rows.forEach(p => {
-    p.favoriteDestinations.forEach((d, i) => {
+    p.favoriteDestinations.forEach((d: string, i: number) => {
       destinations.set(d, (destinations.get(d) || 0) + (5 - i))
     })
   })

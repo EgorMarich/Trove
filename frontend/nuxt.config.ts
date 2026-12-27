@@ -4,6 +4,8 @@ import { fileURLToPath } from 'url'
 export default defineNuxtConfig({
   // Load the design system globally. Keeping this in Nuxt config avoids relying on a layout SFC style block for global CSS.
   css: ['./shared/styles/global.scss'],
+  // Compile shared UI aliases with Vue before Nitro bundles the SSR output.
+  vite: { ssr: { noExternal: [/^@shared\//, /^@widgets\//, /^@features\//, /^@entities\//] } },
   compatibilityDate: '2025-07-15',
   modules: ['@nuxtjs/i18n'],
   i18n: {

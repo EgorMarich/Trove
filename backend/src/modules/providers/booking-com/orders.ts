@@ -49,6 +49,11 @@ export interface BookingComOrderCancelResult {
   providerRequestId?: string
 }
 
+function field(value: unknown, ...path: (string | number)[]): unknown {
+  return path.reduce<unknown>((current, key) =>
+    current && typeof current === 'object' ? (current as Record<string, unknown>)[key] : undefined, value)
+}
+
 export class BookingComOrdersClient {
   private readonly baseUrl = process.env.BOOKING_API_BASE_URL || 'https://demandapi-sandbox.booking.com/3.2'
   private readonly apiKey = process.env.BOOKING_API_KEY
@@ -76,19 +81,19 @@ export class BookingComOrdersClient {
       },
     }
     const response = await this.request('/orders/preview', body)
-    const data = response?.data?.accommodation ?? response?.data
-    const token = String(response?.data?.order_token ?? '')
-    const total = Number(data?.price?.total?.display?.amount ?? data?.price?.total ?? data?.total_price ?? data?.price?.display?.amount ?? 0)
+    const data = field(response.data, 'accommodation') ?? response?.data
+    const token = String(field(response.data, 'order_token') ?? '')
+    const total = Number(field(data, 'price', 'total', 'display', 'amount') ?? field(data, 'price', 'total') ?? field(data, 'total_price') ?? field(data, 'price', 'display', 'amount') ?? 0)
     if (!token || !Number.isFinite(total) || total <= 0) throw new Error('BOOKING_API_INVALID_PREVIEW')
     return {
       orderToken: token,
       token,
-      currency: String(data?.currency?.booker ?? data?.currency ?? input.currency),
+      currency: String(field(data, 'currency', 'booker') ?? field(data, 'currency') ?? input.currency),
       totalPrice: Math.round(total),
-      payment: data?.payment ?? data?.general_policies?.payment,
-      policies: data?.products?.[0]?.policies ?? data?.policies ?? data?.general_policies,
+      payment: field(data, 'payment') ?? field(data, 'general_policies', 'payment'),
+      policies: field(data, 'products', 0, 'policies') ?? field(data, 'policies') ?? field(data, 'general_policies'),
       expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-      requestId: response?.request_id,
+      requestId: typeof response.request_id === 'string' ? response.request_id : undefined,
     }
   }
 
@@ -112,14 +117,14 @@ export class BookingComOrdersClient {
     }
     const response = await this.request('/orders/create', body)
     const data = response?.data ?? {}
-    const accommodation = data?.accommodation ?? {}
-    const providerOrderId = String(data?.order ?? accommodation?.order ?? accommodation?.reservation ?? '')
+    const accommodation = field(data, 'accommodation') ?? {}
+    const providerOrderId = String(field(data, 'order') ?? field(accommodation, 'order') ?? field(accommodation, 'reservation') ?? '')
     if (!providerOrderId) throw new Error('BOOKING_API_INVALID_CREATE')
     return {
       providerOrderId,
-      reservationId: accommodation?.reservation ? String(accommodation.reservation) : undefined,
+      reservationId: field(accommodation, 'reservation') ? String(field(accommodation, 'reservation')) : undefined,
       status: 'created',
-      providerRequestId: response?.request_id,
+      providerRequestId: typeof response.request_id === 'string' ? response.request_id : undefined,
     }
   }
 
@@ -133,19 +138,19 @@ export class BookingComOrdersClient {
         ...(input.requestPropertyApproval ? { request_property_approval: true } : {}),
       },
     })
-    const status = String(response?.data?.status || '').toLowerCase()
+    const status = String(field(response.data, 'status') || '').toLowerCase()
     if (status !== 'successful') throw new Error('BOOKING_API_CANCEL_NOT_CONFIRMED')
-    return { status: 'cancelled', providerRequestId: response?.request_id }
+    return { status: 'cancelled', providerRequestId: typeof response.request_id === 'string' ? response.request_id : undefined }
   }
 
   async details(providerOrderId: string): Promise<BookingComOrderStatus> {
     if (!this.enabled) throw new Error('NATIVE_BOOKING_DISABLED')
     const response = await this.request('/orders/details/accommodations', { orders: [providerOrderId], extras: ['payment', 'policies', 'extra_charges'] })
     const item = Array.isArray(response?.data) ? response.data[0] : undefined
-    if (!item) return { status: 'not_found', providerRequestId: response?.request_id }
+    if (!item) return { status: 'not_found', providerRequestId: typeof response.request_id === 'string' ? response.request_id : undefined }
     const raw = String(item.status ?? '').toLowerCase()
     const status = raw.includes('cancel') ? 'cancelled' : raw.includes('book') || raw.includes('confirm') ? 'confirmed' : 'pending'
-    return { status, providerRequestId: response?.request_id }
+    return { status, providerRequestId: typeof response.request_id === 'string' ? response.request_id : undefined }
   }
 
   private async request(path: string, body: Record<string, unknown>) {

@@ -68,8 +68,11 @@ export async function previewBooking(userId: string, input: BookingPreviewInput)
     providerPreviewToken:providerPreview?.token, providerPreviewExpiresAt:providerPreview?.expiresAt, providerPreviewPrice:providerPreview?.totalPrice, providerPreviewCurrency:providerPreview?.currency,
     providerPayment:providerPreview?.payment, providerCancellationPolicy:providerPreview?.policies,
   })!
+  if (!updated) throw new Error('NOT_FOUND')
   if (updated.status !== 'previewed') await bookingStore.transition(updated.id, 'previewed', 'BOOKING_PREVIEWED', { price: finalPrice, currency: check.currency })
-  return await bookingStore.find(updated.id)!
+  const saved = await bookingStore.find(updated.id)
+  if (!saved) throw new Error('NOT_FOUND')
+  return saved
 }
 
 export async function confirmBooking(userId: string, bookingId: string, previewToken: string) {
@@ -108,10 +111,13 @@ export async function confirmBooking(userId: string, bookingId: string, previewT
     if (result.status !== 'created' || !result.bookingId) throw new Error('PROVIDER_BOOKING_UNCONFIRMED')
     await finishAttempt(attempt.id,'succeeded',{providerRequestId:result.providerRequestId})
     const confirmed = await bookingStore.patch(booking.id,{providerOrderId:result.bookingId,providerRequestId:result.providerRequestId,paymentStatus:'paid'})!
+    if (!confirmed) throw new Error('NOT_FOUND')
     await bookingStore.transition(confirmed.id,'confirmed','PROVIDER_BOOKING_CONFIRMED',{providerOrderId:result.bookingId})
     const promotion = booking.promoCode ? promotionStore.findByCode(booking.promoCode) : undefined
     if (promotion && booking.discount > 0) applyPromotionUsage(promotion.id,userId,booking.id,booking.discount)
-    return await bookingStore.find(confirmed.id)!
+    const saved = await bookingStore.find(confirmed.id)
+    if (!saved) throw new Error('NOT_FOUND')
+    return saved
   } catch (error) {
     const message = error instanceof Error ? error.message : 'UNKNOWN'
     // A provider may have created an order before the network failed. Persist an unknown

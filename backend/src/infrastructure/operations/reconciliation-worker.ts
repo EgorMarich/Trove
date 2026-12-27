@@ -34,6 +34,7 @@ export async function runReconciliationOnce() {
     for (const item of paymentCandidates) {
       try {
         const result = await reconcilePayment(item.userId, item.id)
+        if (!result) throw new Error('PAYMENT_NOT_FOUND')
         payments += 1
         incrementMetric(`reconciliation.payment.${result.status}`)
       } catch (error) {
