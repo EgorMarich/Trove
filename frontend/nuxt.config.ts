@@ -4,6 +4,9 @@ import { fileURLToPath } from 'url'
 export default defineNuxtConfig({
   // Load the design system globally. Keeping this in Nuxt config avoids relying on a layout SFC style block for global CSS.
   css: ['./shared/styles/global.scss'],
+  // shared/ contains Vue UI and client utilities. Keep Nuxt's server-shared
+  // directory separate so Vite bundles those imports in the SSR build.
+  dir: { shared: 'nuxt-shared' },
   compatibilityDate: '2025-07-15',
   modules: ['@nuxtjs/i18n'],
   i18n: {
