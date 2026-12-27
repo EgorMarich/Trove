@@ -16,7 +16,7 @@
         </div>
         <div class="tray-actions">
           <button type="button" class="tray-clear" @click="$emit('clear')">Очистить</button>
-          <NuxtLink v-if="items.length >= 2" to="/compare" class="tray-open">Сравнить <ArrowRight :size="16" /></NuxtLink>
+          <NuxtLink v-if="items.length >= 2" :to="toTravel('/compare')" class="tray-open">Сравнить <ArrowRight :size="16" /></NuxtLink>
           <span v-else class="tray-hint">Выберите ещё тур</span>
         </div>
       </div>
@@ -26,9 +26,11 @@
 </template>
 
 <script setup lang="ts">
+import { useTravelNavigation } from '@composables/useTravelNavigation'
 import { ref } from 'vue'
 import { ArrowRight, Image as ImageIcon, Scale, X } from '@lucide/vue'
 import type { ComparisonOffer } from '../model/comparison'
+const { toTravel } = useTravelNavigation()
 defineProps<{ items: ComparisonOffer[]; message?: string }>()
 defineEmits<{ remove: [id: string]; clear: [] }>()
 const failed = ref<string[]>([])

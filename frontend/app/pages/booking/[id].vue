@@ -15,7 +15,7 @@
 <script setup lang="ts">
 import { ShieldCheck } from '@lucide/vue'
 import { formatPrice } from '@entities/tours/model/tour'
-import type { Tour } from '~/types/tours'
+import type { Tour } from '../../../types/tours'
 import { useAnalytics } from '../../../composables/useAnalytics';
 import { useAuth } from '../.././../composables/useAuth';
 import { useTours } from '../../../composables/useTours';

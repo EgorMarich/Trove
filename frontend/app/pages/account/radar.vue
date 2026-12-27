@@ -1,6 +1,6 @@
 <template>
   <div class="radar-page trove-container">
-    <nav class="crumbs" aria-label="Хлебные крошки"><NuxtLink to="/account">Личный кабинет</NuxtLink><ChevronRight :size="14" /><span>Radar</span></nav>
+    <nav class="crumbs" aria-label="Хлебные крошки"><NuxtLink :to="toTravel('/account')">Личный кабинет</NuxtLink><ChevronRight :size="14" /><span>Radar</span></nav>
     <header class="radar-header">
       <div>
         <div class="eyebrow"><Bell :size="16" /> Trove Radar</div>
@@ -17,7 +17,7 @@
       <section class="stats">
         <div><span>Отслеживается</span><strong>{{ data.items.length }} / 10</strong></div>
         <div><span>Новые сигналы</span><strong>{{ data.unread }}</strong></div>
-        <div class="stats-actions"><button class="secondary" :disabled="updating" @click="load"><RefreshCw :size="16" /> Обновить</button><NuxtLink to="/tours" class="primary">Найти тур <ArrowRight :size="16" /></NuxtLink></div>
+        <div class="stats-actions"><button class="secondary" :disabled="updating" @click="load"><RefreshCw :size="16" /> Обновить</button><NuxtLink :to="travelLink('/tours')" class="primary">Найти тур <ArrowRight :size="16" /></NuxtLink></div>
       </section>
       <p v-if="error" role="alert" class="message">{{ error }}</p>
       <section v-if="displayAlerts.length" class="alert-panel" aria-label="Снижения цены">
@@ -32,7 +32,7 @@
         <img src="/images/bagage.png" alt="" />
         <h2>Ни одного тура на радаре</h2>
         <p>Откройте предложение в каталоге и нажмите «Следить за ценой».</p>
-        <NuxtLink to="/tours" class="primary">Выбрать путешествие <ArrowRight :size="17" /></NuxtLink>
+        <NuxtLink :to="travelLink('/tours')" class="primary">Выбрать путешествие <ArrowRight :size="17" /></NuxtLink>
       </section>
       <section v-else class="watch-list" aria-label="Мои подписки">
         <article v-for="item in data.items" :key="item.id" class="watch-card">
@@ -68,7 +68,7 @@
           <footer>
             <div><small>Порог сигнала: {{ item.threshold }}% · {{ item.mode === 'observed' ? 'Новые результаты поиска' : 'Проверка по расписанию, примерно раз в 6 ч' }}</small><small v-if="item.lastCheckedAt">Последняя попытка: {{ timestamp(item.lastCheckedAt) }}</small></div>
             <div class="watch-actions">
-              <NuxtLink :to="'/tours/' + encodeURIComponent(item.offerId)" class="secondary" @click="openOffer(item.id)">К предложению <ArrowUpRight :size="15" /></NuxtLink>
+              <NuxtLink :to="toTravel('/tours/' + encodeURIComponent(item.offerId))" class="secondary" @click="openOffer(item.id)">К предложению <ArrowUpRight :size="15" /></NuxtLink>
               <button v-if="confirmId !== item.id" class="delete-button" type="button" :disabled="updating" @click="confirmId = item.id"><Trash2 :size="16" /> Удалить</button>
               <template v-else><button class="delete-button" type="button" :disabled="updating" @click="remove(item.id)">Удалить подписку?</button><button class="secondary" @click="confirmId = ''">Отмена</button></template>
             </div>
@@ -80,12 +80,14 @@
   </div>
 </template>
 <script setup lang="ts">
+import { useTravelNavigation } from '@composables/useTravelNavigation'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowRight, ArrowUpRight, Bell, CheckCheck, ChevronRight, Info, MapPin, RefreshCw, Trash2, TrendingDown } from '@lucide/vue'
 import { useApi } from '../../../composables/useApi'
 import { useAuth } from '../../../composables/useAuth'
 import { useAnalytics } from '../../../composables/useAnalytics'
 import { basisName, day, money, priceDelta, providerName, statusLabel, timestamp, type RadarResponse, type RadarPoint } from '../../../features/radar/model/radar'
+const { toTravel, travelLink } = useTravelNavigation()
 useSeoMeta({ title: 'Trove Radar — мои подписки', robots: 'noindex, nofollow' })
 const api = useApi(), auth = useAuth(), analytics = useAnalytics()
 const data = ref<RadarResponse | null>(null)

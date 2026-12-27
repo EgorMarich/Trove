@@ -178,7 +178,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { useApi } from '~/composables/useApi'
+import { useApi } from '@composables/useApi'
 
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 

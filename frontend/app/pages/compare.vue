@@ -1,8 +1,8 @@
 <template>
   <div class="comparison-page trove-container">
     <nav class="comparison-crumbs" aria-label="Хлебные крошки">
-      <NuxtLink to="/">Главная</NuxtLink><ChevronRight :size="14" />
-      <NuxtLink to="/tours">Туры</NuxtLink><ChevronRight :size="14" /><span>Сравнение</span>
+      <NuxtLink :to="toTravel('/')">Главная</NuxtLink><ChevronRight :size="14" />
+      <NuxtLink :to="travelLink('/tours')">Туры</NuxtLink><ChevronRight :size="14" /><span>Сравнение</span>
     </nav>
 
     <header class="comparison-header">
@@ -12,7 +12,7 @@
         <p v-else>Сравните условия поездки и решите, какой вариант подходит именно вам.</p>
       </div>
       <div class="header-actions">
-        <NuxtLink to="/tours" class="secondary"><Plus :size="17" /> {{ sharedMode ? 'Найти туры' : 'Добавить тур' }}</NuxtLink>
+        <NuxtLink :to="travelLink('/tours')" class="secondary"><Plus :size="17" /> {{ sharedMode ? 'Найти туры' : 'Добавить тур' }}</NuxtLink>
         <button v-if="!sharedMode && displayed.length >= 2" type="button" class="primary" :disabled="sharing" @click="createShare">
           <Share2 :size="18" /> {{ sharing ? 'Создаём ссылку…' : 'Поделиться' }}
         </button>
@@ -26,12 +26,12 @@
     <section v-else-if="loadError" class="comparison-empty" role="alert">
       <img src="/images/map.png" alt="" />
       <h2>Подборка недоступна</h2><p>{{ loadError }}</p>
-      <div class="empty-actions"><button type="button" class="secondary" @click="loadShared">Повторить</button><NuxtLink to="/tours" class="primary">К поиску туров</NuxtLink></div>
+      <div class="empty-actions"><button type="button" class="secondary" @click="loadShared">Повторить</button><NuxtLink :to="travelLink('/tours')" class="primary">К поиску туров</NuxtLink></div>
     </section>
     <section v-else-if="displayed.length === 0" class="comparison-empty">
       <img src="/images/bagage.png" alt="" />
       <h2>Пока нет выбранных туров</h2><p>Добавьте из каталога два или три тура, чтобы увидеть цены и условия рядом.</p>
-      <NuxtLink to="/tours" class="primary">Подобрать тур <ArrowRight :size="17" /></NuxtLink>
+      <NuxtLink :to="travelLink('/tours')" class="primary">Подобрать тур <ArrowRight :size="17" /></NuxtLink>
     </section>
 
     <template v-else>
@@ -55,7 +55,7 @@
         <div class="toolbar-actions">
           <label class="difference-toggle"><input v-model="differencesOnly" type="checkbox" :disabled="displayed.length < 2" /> Только различия</label>
           <button v-if="!sharedMode" type="button" class="clear-button" @click="comparison.clear">Очистить список</button>
-          <NuxtLink v-else to="/compare" class="clear-button">Мои сравнения</NuxtLink>
+          <NuxtLink v-else :to="toTravel('/compare')" class="clear-button">Мои сравнения</NuxtLink>
         </div>
       </div>
 
@@ -86,7 +86,7 @@
                   <strong class="offer-price">{{ formatComparisonPrice(item.amount, item.currency) }}</strong>
                   <small class="offer-price-type">{{ priceType(item) }}</small>
                   <span v-if="cheapest?.id === item.id" class="lowest"><Check :size="14" /> Меньшая полная цена</span>
-                  <NuxtLink :to="'/tours/' + encodeURIComponent(item.id)" class="offer-link" @click="trackOffer(item.id)">Открыть тур <ArrowRight :size="16" /></NuxtLink>
+                  <NuxtLink :to="toTravel('/tours/' + encodeURIComponent(item.id))" class="offer-link" @click="trackOffer(item.id)">Открыть тур <ArrowRight :size="16" /></NuxtLink>
                 </div>
               </th>
             </tr>
@@ -110,6 +110,7 @@
 </template>
 
 <script setup lang="ts">
+import { useTravelNavigation } from '@composables/useTravelNavigation'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowRight, Check, ChevronRight, Copy, Image as ImageIcon, Info, MoveHorizontal, Plus, Scale, Share2, ShieldCheck, X } from '@lucide/vue'
 import { useComparison } from '../../composables/useComparison'
@@ -118,6 +119,7 @@ import { useAnalytics } from '../../composables/useAnalytics'
 import { canComparePrice, cheapestOffer, formatComparisonPrice, pricePerNight, restoreSelection, SHARE_ID, type ComparisonOffer, type ComparisonShare } from '../../features/comparison/model/comparison'
 import { mealName } from '../../features/tour-detail/model/presentation'
 
+const { toTravel, travelLink } = useTravelNavigation()
 useSeoMeta({ title: 'Сравнение туров — Trove', robots: 'noindex, nofollow' })
 const route = useRoute()
 const router = useRouter()
@@ -233,7 +235,7 @@ async function createShare() {
   } finally { if (version === shareVersion) sharing.value = false }
 }
 async function copyCurrentLink() {
-  shareUrl.value = window.location.href
+  shareUrl.value = new URL(router.resolve({path:'/compare',query:{share:route.query.share}}).href, window.location.origin).href
   shareExpiry.value = shared.value?.expiresAt || ''
   await copyLink()
 }

@@ -1,4 +1,4 @@
-import type { Tour } from '~/types/tours'
+import type { Tour } from '../../../types/tours'
 
 export const DATA_TOURS: Tour[] = [
   {

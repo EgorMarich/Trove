@@ -1,6 +1,6 @@
 import { useApi } from './useApi';
 import { ref } from 'vue'
-import type { Tour } from '~/types/tours'
+import type { Tour } from '../types/tours'
 
 export const usePersonalizedTours = () => {
   const api = useApi()

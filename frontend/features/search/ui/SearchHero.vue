@@ -1,11 +1,11 @@
 <template>
-  <section class="hero">
+  <section class="hero" :class="{ 'hero--mini': mini }">
     <div class="hero-inner trove-container">
-      <div class="hero-copy">
+      <div v-if="!mini" class="hero-copy">
         <h1>Хорошая поездка<br /><em>начинается с поиска.</em></h1>
         <p>Сравнивайте туры из разных источников, выбирайте отель, даты и условия поездки.</p>
       </div>
-      <div class="hero-gallery" aria-hidden="true">
+      <div v-if="!mini" class="hero-gallery" aria-hidden="true">
         <div class="gallery-main">
           <img v-if="!mainImageFailed" src="https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1400&q=88" alt="" fetchpriority="high" @error="mainImageFailed = true" />
           <img v-else class="gallery-fallback" src="/images/bagage.png" alt="" />
@@ -78,6 +78,8 @@ import DateRangePicker, { type DateRangeValue } from '@shared/ui/datePicker/Date
 import { useAnalytics } from '@composables/useAnalytics'
 import { useRoute } from 'vue-router'
 import { DEPARTURES, MAX_COUNTRIES, parseCatalogQuery } from '../../filters/model/catalogQuery'
+
+defineProps<{ mini?: boolean }>()
 
 const emit = defineEmits<{
   search: [payload: {
@@ -278,5 +280,19 @@ h1 em { font-style: normal; color: var(--hero-accent); }
   .hero-sticker { animation: none; }
   .search-submit:active,.quick-row button:active { transform: none; }
 }
+
+/* Same validated form and country dictionary, tailored only in the Mini App. */
+.hero--mini{background:transparent;color:var(--ink)}
+.hero--mini .hero-inner{display:block;width:100%;padding:0}
+.hero--mini .search-shell{padding:13px;background:var(--paper);border:1px solid var(--line);border-radius:16px}
+.hero--mini .search-grid{grid-template-columns:1fr}
+.hero--mini .search-field,.hero--mini .country-field :deep(.cs-trigger),.hero--mini .date-field :deep(.date-trigger){min-height:60px}
+.hero--mini .search-head>span{display:inline;font-size:10px}
+.hero--mini .country-field :deep(.cs-dropdown){min-width:0;max-width:100%}
+.hero--mini .date-field :deep(.calendar-popover){left:0;right:auto;transform:none;width:min(760px,calc(100vw - 32px))}
+.hero--mini .search-shell:has(.calendar-popover,.cs-dropdown,.popover){z-index:160}
+@media(max-width:720px){.hero--mini .date-field :deep(.calendar-popover){inset:0;width:100%;padding-top:calc(18px + var(--tg-top,0px));padding-bottom:calc(18px + var(--tg-bottom,0px))}}
+.hero--mini .guests :deep(.popover){right:0;width:min(360px,100%)}
+.hero--mini .search-submit{min-height:52px;font-weight:800}
 </style>
 

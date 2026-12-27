@@ -35,7 +35,7 @@
 </template>
 <script setup lang="ts">
 import { ArrowLeft, Bell, CheckCircle2, Megaphone } from '@lucide/vue'
-import Toggle from '~/components/communications/Toggle.vue'
+import Toggle from '../../../components/communications/Toggle.vue'
 const auth=useAuth(); const communications=useCommunications()
 onMounted(async()=>{await auth.load();if(!auth.user.value){await navigateTo({path:'/auth/login',query:{redirect:'/account/communications'}});return}await communications.load()})
 const save=async()=>{if(!communications.preferences.value)return;const p=communications.preferences.value;await communications.updatePreferences({emailMarketing:p.emailMarketing,smsMarketing:p.smsMarketing,pushMarketing:p.pushMarketing,emailTransactional:p.emailTransactional,smsTransactional:p.smsTransactional,pushTransactional:p.pushTransactional})}
