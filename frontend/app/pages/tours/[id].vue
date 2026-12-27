@@ -1,8 +1,8 @@
 <template>
   <div v-if="tour" class="page">
     <nav class="breadcrumbs" aria-label="Хлебные крошки">
-      <NuxtLink to="/">Главная</NuxtLink><span>/</span>
-      <NuxtLink to="/tours">Туры</NuxtLink><span>/</span>
+      <NuxtLink :to="toTravel('/')">Главная</NuxtLink><span>/</span>
+      <NuxtLink :to="travelLink('/tours')">Туры</NuxtLink><span>/</span>
       <strong>{{ tour.destination || 'Предложение' }}</strong>
     </nav>
 
@@ -23,7 +23,7 @@
         </button>
         <p v-if="favoriteError" class="favorite-error" role="alert">{{ favoriteError }}</p>
         <CompareButton v-if="tour.inventory !== 'hotel'" :selected="comparison.selected(tour.id)" :disabled="!comparison.ready.value" @toggle="comparison.addOrRemove(tour)" />
-        <NuxtLink v-if="comparison.count.value" to="/compare" class="detail-compare-link">К сравнению ({{ comparison.count.value }})</NuxtLink>
+        <NuxtLink v-if="comparison.count.value" :to="toTravel('/compare')" class="detail-compare-link">К сравнению ({{ comparison.count.value }})</NuxtLink>
         <p v-if="comparison.message.value" class="compare-message" aria-live="polite">{{ comparison.message.value }}</p>
       </div>
     </header>
@@ -216,11 +216,12 @@
     <h1>Не удалось открыть тур</h1>
     <p>Предложение могло стать недоступным. Попробуйте загрузить его ещё раз или вернитесь к поиску.</p>
     <button class="primary" type="button" @click="loadTour">Повторить</button>
-    <NuxtLink to="/tours">Вернуться к поиску</NuxtLink>
+    <NuxtLink :to="travelLink('/tours')">Вернуться к поиску</NuxtLink>
   </div>
 </template>
 
 <script setup lang="ts">
+import { useTravelNavigation } from '@composables/useTravelNavigation'
 import { computed, onMounted, onBeforeUnmount, ref, watch, type Component } from 'vue'
 import {
   ArrowUpRight, BedDouble, CalendarDays, ChevronDown, ChevronLeft, ChevronRight,
@@ -242,6 +243,7 @@ import PhotoViewer from '../../../features/tour-detail/ui/PhotoViewer.vue'
 import PartnerSearch from '../../../features/commerce/ui/PartnerSearch.vue'
 import { coordinatesValid, mealName, offerPrice, priceDate, tourPhotos, webUrl, checkedQuote, guestLabel, galleryIndex } from '../../../features/tour-detail/model/presentation'
 
+const { toTravel, travelLink } = useTravelNavigation()
 const facilityIcons: Record<string, Component> = {
   'бассейн': Waves, 'открытый бассейн': Waves, 'крытый бассейн': Waves,
   'wi-fi': Wifi, wifi: Wifi, 'интернет': Wifi, 'ресторан': Utensils, 'питание': Utensils,

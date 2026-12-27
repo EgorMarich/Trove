@@ -6,36 +6,39 @@
         <h1>Сохранённые<br class="desktop-break" /> путешествия</h1>
         <p>Соберите несколько идей в одном месте — и возвращайтесь к ним, когда будете готовы бронировать.</p>
       </div>
-      <NuxtLink to="/tours" class="outline-button"><Search :size="16" /> Найти ещё</NuxtLink>
+      <NuxtLink :to="travelLink('/tours')" class="outline-button"><Search :size="16" /> Найти ещё</NuxtLink>
     </header>
 
     <div v-if="loading" class="skeleton-grid" aria-label="Загрузка избранного">
       <div v-for="i in 6" :key="i" class="skeleton-card"><div class="sk-image" /><div class="sk-lines"><i /><i /><i /></div></div>
     </div>
 
-    <section v-else-if="!tours.length" class="empty-state">
+    <section v-else-if="!visibleTours.length" class="empty-state">
       <div class="empty-icon"><Heart :size="25" /></div>
       <span class="eyebrow">Пока пусто</span>
       <h2>Здесь можно собирать идеи</h2>
       <p>Нажимайте на сердечко в карточке тура. Сохранённые предложения останутся в вашем аккаунте.</p>
-      <NuxtLink to="/tours" class="primary-button">Посмотреть путешествия <ArrowRight :size="17" /></NuxtLink>
+      <NuxtLink :to="travelLink('/tours')" class="primary-button">Посмотреть путешествия <ArrowRight :size="17" /></NuxtLink>
     </section>
 
     <section v-else>
-      <div class="result-meta"><span>{{ tours.length }} {{ pluralize(tours.length, 'предложение', 'предложения', 'предложений') }}</span><span>Сохранено в вашем аккаунте</span></div>
-      <div class="grid"><TourCard v-for="tour in tours" :key="tour.id" :tour="tour" /></div>
+      <div class="result-meta"><span>{{ visibleTours.length }} {{ pluralize(visibleTours.length, 'предложение', 'предложения', 'предложений') }}</span><span>Сохранено в вашем аккаунте</span></div>
+      <div class="grid"><TourCard v-for="tour in visibleTours" :key="tour.id" :tour="tour" /></div>
     </section>
   </main>
 </template>
 <script setup lang="ts">
+import { useTravelNavigation } from '@composables/useTravelNavigation'
 import { ArrowRight, Heart, Search } from '@lucide/vue'
 import TourCard from '@entities/tours/ui/cards/TourCard.vue'
-import type { Tour } from '~/types/tours'
+import type { Tour } from '../../types/tours'
 import { useAuth } from '../../composables/useAuth';
 import { usePersonalization } from '../../composables/usePersonalization';
 import { useTours } from '../../composables/useTours';
+const { travelLink } = useTravelNavigation()
 const auth = useAuth(); const personalization = usePersonalization(); const { getById } = useTours(); const tours = ref<Tour[]>([]); const loading = ref(true)
 onMounted(async () => { await auth.load(); if (!auth.user.value) { await navigateTo({ path: '/auth/login', query: { redirect: '/favorites' } }); return } await personalization.load(true); const items = await Promise.all(personalization.favorites.value.map((id) => getById(id))); tours.value = items.filter(Boolean); loading.value = false })
+const visibleTours = computed(() => tours.value.filter(tour => personalization.favorites.value.includes(tour.id)))
 const pluralize = (n:number, one:string, few:string, many:string) => { const m=n%100; const x=n%10; return m>=11&&m<=14?many:x===1?one:x>=2&&x<=4?few:many }
 </script>
 <style scoped lang="scss">

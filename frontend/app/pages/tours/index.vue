@@ -2,7 +2,7 @@
   <div class="tours-page">
     <section class="results-header">
       <div class="trove-container">
-        <div class="crumbs"><NuxtLink to="/">Главная</NuxtLink><ChevronRight :size="14" /><span>Туры</span></div>
+        <div class="crumbs"><NuxtLink :to="toTravel('/')">Главная</NuxtLink><ChevronRight :size="14" /><span>Туры</span></div>
         <div class="header-row">
           <div><span class="section-kicker">Результаты поиска</span><h1>{{ title }}</h1><p>{{ loading && !tours.length ? 'Ищем предложения…' : `Найдено: ${total} · источников: ${providers}/${requestedProviders}` }}</p></div>
           <div class="search-header-actions">
@@ -122,6 +122,7 @@
 </template>
 
 <script setup lang="ts">
+import { useTravelNavigation } from '@composables/useTravelNavigation'
 import CountrySelect from '../../../shared/ui/select/CountrySelect.vue'
 import SortSelect from '../../../shared/ui/select/SortSelect.vue'
 import { useCountries } from '../../../composables/useCountries'
@@ -137,6 +138,7 @@ import { useAuth } from '../../../composables/useAuth'
 import { usePersonalization } from '../../../composables/usePersonalization'
 import { buildCatalogQuery, catalogSearchParams, parseCatalogQuery, PRICE_MIN, PRICE_MAX, MAX_COUNTRIES, DEPARTURES, type CatalogFilters } from '../../../features/filters/model/catalogQuery'
 
+const { toTravel } = useTravelNavigation()
 const route = useRoute()
 const router = useRouter()
 const analytics = useAnalytics()
@@ -240,7 +242,7 @@ const chips = [
 ]
 const selectedCountryNames = computed(() => countries.value.filter(c => applied.value.countryIds.includes(c.id)).map(c => c.name))
 const unavailableProviders = computed(() => providerStatus.value.filter(p => !p.ok || p.partial).map(p => p.name))
-const changeSearchLink = computed(() => ({ path: '/', query: {
+const changeSearchLink = computed(() => ({ path: toTravel('/#search') === '/#search' ? '/' : toTravel('/#search'), query: {
   departure: applied.value.departure, countryIds: applied.value.countryIds.join(',') || undefined,
   dateFrom: applied.value.dateFrom || undefined, dateTo: applied.value.dateTo || undefined,
   guests: String(applied.value.guests), children: applied.value.children ? String(applied.value.children) : undefined,

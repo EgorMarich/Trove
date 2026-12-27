@@ -15,18 +15,20 @@
         <Bell :size="17" /> {{ busy ? 'Сохраняем…' : 'Следить за ценой' }}
       </button>
     </template>
-    <NuxtLink v-if="watchId" to="/account/radar" class="watch-button">Открыть Radar <ArrowRight :size="17" /></NuxtLink>
+    <NuxtLink v-if="watchId" :to="toTravel('/account/radar')" class="watch-button">Открыть Radar <ArrowRight :size="17" /></NuxtLink>
     <p v-if="message" :role="watchId ? 'status' : 'alert'" class="watch-message">{{ message }}</p>
     <small>Уведомления в разделе Radar, не SMS и не email.</small>
   </section>
 </template>
 <script setup lang="ts">
+import { useTravelNavigation } from '@composables/useTravelNavigation'
 import { ref } from 'vue'
 import { Bell, ArrowRight } from '@lucide/vue'
 import { useAuth } from '../../../composables/useAuth'
 import { useApi } from '../../../composables/useApi'
 import type { RadarWatch } from '../model/radar'
 
+const { toTravel } = useTravelNavigation()
 const props = defineProps<{ offerId: string; providerId: string; seenAt: string }>()
 const auth = useAuth()
 const api = useApi()

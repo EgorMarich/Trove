@@ -1,5 +1,5 @@
 <template>
-  <NuxtLink :to="`/tours/${tour.id}`" class="link">
+  <NuxtLink :to="toTravel(`/tours/${tour.id}`)" class="link">
     <article class="tour-card" :class="{ 'tour-card--compact': compact }">
       <div class="image-link">
         <div class="image-wrap">
@@ -29,9 +29,9 @@
           {{ ratingValue.toFixed(1) }}
         </b>
 
-        <div v-if="tour.images.length > 1" class="thumbs" @click.prevent>
+        <div v-if="(tour.images?.length ?? 0) > 1" class="thumbs" @click.prevent>
           <button
-            v-for="(img, i) in tour.images.slice(0, 4)"
+            v-for="(img, i) in tour.images?.slice(0, 4)"
             :key="i"
             type="button"
             class="thumb"
@@ -79,13 +79,15 @@
 </template>
 
 <script setup lang="ts">
+import { useTravelNavigation } from '@composables/useTravelNavigation'
 import { computed, onMounted, ref } from 'vue'
 import { ArrowRight, Clock3, Heart, Plane, Sparkles, Star, Utensils } from '@lucide/vue'
-import type { Tour } from '~/types/tours'
+import type { Tour } from '../../../../types/tours'
 import { badgeLabel, formatPrice, mealLabel } from '@entities/tours/model/tour'
 import { useAuth } from '../../../../composables/useAuth'
 import { usePersonalization } from '../../../../composables/usePersonalization'
 
+const { toTravel } = useTravelNavigation()
 const props = defineProps<{
   tour: Tour
   compact?: boolean
