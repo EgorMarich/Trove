@@ -1,0 +1,101 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createHmac, randomInt, randomUUID } from 'node:crypto'
+
+if (process.env.NODE_ENV !== 'test' || process.env.TROVE_DISPOSABLE_TEST_DB !== 'true'
+  || !process.env.DATABASE_URL || !process.env.REDIS_URL || process.env.PAYMENT_PROVIDER !== 'disabled') throw new Error('DISPOSABLE_TEST_DATABASE_REQUIRED')
+const botId = String(randomInt(100_000_000, 999_999_999))
+const token = botId + ':fixture_not_a_real_bot_token_123456'
+const secret = 'fixture_webhook_secret_' + randomUUID()
+const origin = 'https://trove.example.test'
+Object.assign(process.env, {
+  TELEGRAM_ENABLED: 'true', TELEGRAM_BOT_TOKEN: token, TELEGRAM_BOT_USERNAME: 'TroveFixtureBot',
+  TELEGRAM_WEBHOOK_SECRET: secret, FRONTEND_ORIGIN: origin,
+})
+const { default: app } = await import('../index')
+const { query, closeDatabase } = await import('../infrastructure/database/client')
+const { closeRedis } = await import('../infrastructure/redis/client')
+const { authRepository } = await import('../modules/auth/repository')
+const { hashPassword } = await import('../modules/security/crypto')
+const ids: string[] = []
+function browser() {
+  const jar = new Map<string, string>()
+  return async (url: string, method = 'GET', body?: unknown, extra: Record<string, string> = {}) => {
+    const headers = new Headers({ origin, ...extra })
+    if (jar.size) headers.set('cookie', [...jar].map(([k,v])=>k+'='+v).join('; '))
+    if (jar.has('trove_csrf') && !headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', jar.get('trove_csrf')!)
+    if (body !== undefined) headers.set('content-type', 'application/json')
+    const response = await app.request(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    for (const line of response.headers.getSetCookie()) {
+      const pair = line.split(';',1)[0], i = pair.indexOf('=')
+      if (i > 0) jar.set(pair.slice(0,i), pair.slice(i+1))
+    }
+    return { status: response.status, body: await response.json() as any }
+  }
+}
+function initData(id: number) {
+  const data = { auth_date: String(Math.floor(Date.now()/1000)), query_id: randomUUID(), user: JSON.stringify({ id, first_name: 'Fixture' }) }
+  const key = createHmac('sha256','WebAppData').update(token).digest()
+  const check = Object.entries(data).sort(([a],[b]) => a.localeCompare(b)).map(([k,v]) => k+'='+v).join('\n')
+  return new URLSearchParams({ ...data, hash: createHmac('sha256',key).update(check).digest('hex') }).toString()
+}
+test('Telegram identity, two-sided linking, webhook deduplication and restricted sessions', async () => {
+  const user = await authRepository.createUser({ firstName: 'Fixture', email: 'tg-'+randomUUID()+'@example.test', passwordHash: await hashPassword('fixture-password'), status: 'active', marketingEmailConsent: false, marketingSmsConsent: false })
+  ids.push(user.id)
+  try {
+    const tgId = randomInt(10000000, 99999999)
+    const account = browser()
+    const guest = browser()
+    const webhook = browser()
+    const auth = (client: ReturnType<typeof browser>, proof: string, create = false) => client('/api/auth/telegram/login','POST',{initData:proof,create})
+    const update = (id: number, text: string) => ({update_id:id,message:{text,from:{id:tgId,first_name:'Fixture'},chat:{id:tgId,type:'private'}}})
+    const deliver = (body: unknown, key = secret) => webhook('/api/telegram/webhook','POST',body,{'X-Telegram-Bot-Api-Secret-Token':key})
+    assert.equal((await guest('/api/telegram/status')).body.enabled,true)
+    assert.equal((await auth(guest,initData(tgId))).body.error,'ACCOUNT_NOT_LINKED')
+    assert.equal((await account('/api/auth/login','POST',{identifier:user.email,password:'fixture-password'})).status,200)
+    assert.equal((await account('/api/auth/telegram/link/start','POST',{password:'incorrect'})).status,401)
+    const generated = await account('/api/auth/telegram/link/start','POST',{password:'fixture-password'})
+    assert.equal(generated.status,200)
+    const code = new URL(generated.body.url).searchParams.get('start')!
+    const linkId = generated.body.id
+    assert.equal((await account('/api/auth/telegram/link/confirm','POST',{id:linkId})).status,409)
+    assert.equal((await deliver(update(1,'/start '+code),'wrong')).status,404)
+    assert.equal((await account('/api/auth/telegram/link/status?id='+linkId)).body.state,'pending')
+    assert.equal((await deliver(update(1,'/start '+code))).status,200)
+    assert.equal((await deliver(update(1,'/start '+code))).status,200)
+    assert.equal((await query('SELECT count(*)::int AS n FROM telegram_outbox WHERE bot_id=$1',[botId])).rows[0].n,1)
+    assert.equal((await account('/api/auth/telegram/link/status?id='+linkId)).body.state,'claimed')
+    assert.equal((await auth(guest,initData(tgId),true)).body.error,'TELEGRAM_LINK_CONFLICT')
+    assert.equal((await account('/api/auth/telegram/link/confirm','POST',{id:linkId})).status,200)
+    const proof = initData(tgId)
+    assert.equal((await auth(guest,proof)).body.user.id,user.id)
+    assert.equal((await guest('/api/auth/me')).body.user.id,user.id)
+    assert.equal((await auth(guest,initData(tgId))).body.user.id,user.id)
+    assert.equal((await auth(guest,initData(tgId+1))).body.error,'ACTIVE_SESSION')
+    assert.equal((await auth(browser(),proof)).body.error,'TELEGRAM_INIT_DATA_USED')
+    assert.equal((await guest('/api/admin/commerce')).status,401)
+    await query("UPDATE users SET role='admin' WHERE id=$1",[user.id])
+    assert.equal((await guest('/api/auth/me')).body.user,null)
+    assert.equal((await guest('/api/admin/commerce')).status,401)
+    assert.equal((await auth(browser(),initData(tgId))).status,403)
+    assert.equal((await deliver(update(2,'/stop'))).status,200)
+    const contact = (await query('SELECT reachable,notifications_paused FROM telegram_contacts WHERE bot_id=$1 AND telegram_user_id=$2',[botId,String(tgId)])).rows[0]
+    assert.equal(contact.notifications_paused,true)
+    const newId = randomInt(100000000, 999999999)
+    const created = await auth(browser(),initData(newId),true)
+    assert.equal(created.status,200)
+    ids.push(created.body.user.id)
+    assert.equal(created.body.user.role,'user')
+    assert.equal(created.body.user.marketingEmailConsent,false)
+    assert.equal(created.body.user.email,undefined)
+    assert.equal(created.body.user.passwordHash,undefined)
+  } finally {
+    await query('DELETE FROM telegram_webhook_updates WHERE bot_id=$1',[botId])
+    await query('DELETE FROM telegram_contacts WHERE bot_id=$1',[botId])
+    await query('DELETE FROM telegram_init_proofs WHERE bot_id=$1',[botId])
+    // Password login writes audit events referencing the fixture user.
+    await query('DELETE FROM audit_events WHERE user_id=ANY($1::text[])',[ids])
+    await query('DELETE FROM users WHERE id=ANY($1::text[])',[ids])
+    await Promise.allSettled([closeDatabase(),closeRedis()])
+  }
+})

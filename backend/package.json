@@ -33,7 +33,10 @@
     "test:migrations": "node --test scripts/tests/migration-runner.test.mjs",
     "test:production": "tsx --test src/infrastructure/config/__tests__/production.test.mts",
     "test:production-integration": "tsx --test src/integration/production-readiness.test.mts",
-    "providers:check": "tsx scripts/check-providers.ts"
+    "providers:check": "tsx scripts/check-providers.ts",
+    "telegram:setup": "tsx scripts/setup-telegram.ts",
+    "test:telegram": "node --test src/modules/telegram/protocol.test.mts",
+    "test:telegram-integration": "tsx --test src/integration/telegram-foundation.test.mts"
   },
   "keywords": [],
   "author": "",

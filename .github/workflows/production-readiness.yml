@@ -51,6 +51,7 @@ jobs:
       - run: pnpm --dir backend test:search
       - run: pnpm --dir backend test:comparison
       - run: pnpm --dir backend test:radar
+      - run: pnpm --dir backend test:telegram
       - name: Migrate twice and verify commercial boundaries with disposable DB
         env:
           DATABASE_URL: postgres://trove:trove_ci@127.0.0.1:5432/trove_ci
@@ -61,6 +62,7 @@ jobs:
           pnpm --dir backend db:migrate
           pnpm --dir backend db:migrate
           pnpm --dir backend test:production-integration
+          pnpm --dir backend test:telegram-integration
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15

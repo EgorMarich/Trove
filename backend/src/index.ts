@@ -47,7 +47,10 @@ import { trackMarketingEvent } from './modules/marketing/service'
 import { marketingRoutes } from './modules/marketing/routes'
 import { contentEngineRoutes } from './modules/content-engine/routes'
 import { getCustomerProfile } from './modules/marketing/customer'
-import { personalizeTours, recordPersonalizationImpression } from './modules/recommendations/service'
+import { telegramConfig } from './modules/telegram/config'
+import { TelegramError, secureEqual } from './modules/telegram/protocol'
+import { telegramStatus, verifyLinkedSession, loginTelegram, startLink, linkStatus, confirmLink, processUpdate } from './modules/telegram/service'
+import { hashIp } from './modules/security/crypto'
 import { loadCountries } from './modules/providers/sletat/dict'
 import { validateOfferIds, resolveComparisonOffers, SHARE_ID } from './modules/comparisons/model'
 import { DEFAULT_THRESHOLD, THRESHOLDS, OFFER_ID, WATCH_ID } from './modules/radar/model'
@@ -74,7 +77,69 @@ function requestIp(c: Context): string {
   return rateLimitIdentity(c.req.header('x-forwarded-for'), connection?.incoming?.socket?.remoteAddress, process.env.TRUST_PROXY === 'true')
 }
 async function tooMany(c: Context, key: string, limit: number, windowMs: number) { const result = await consumeRateLimit(`${requestIp(c)}:${key}`, limit, windowMs); if (!result.allowed) { c.header('Retry-After', String(result.retryAfter)); return c.json({ error:'RATE_LIMITED', retryAfter:result.retryAfter }, 429) } return null }
-async function currentUser(c: Context) { const id = getCookie(c, SESSION_COOKIE); const session = id ? await authRepository.findSession(id) : undefined; if (!session) return undefined; const user = await authRepository.findUserById(session.userId); return user?.status === 'active' ? { session, user } : undefined }
+async function currentUser(c: Context) { const id = getCookie(c, SESSION_COOKIE); const session = id ? await authRepository.findSession(id) : undefined; if (!session) return undefined; const user = await authRepository.findUserById(session.userId); return user?.status === 'active' && (session.authMethod !== 'telegram' || user.role === 'user') ? { session, user } : undefined }
+
+const telegram = telegramConfig()
+function telegramFailure(c: Context, error: unknown) {
+  if (error instanceof TelegramError) return c.json({ error: error.code }, error.status)
+  return c.json({ error: 'TELEGRAM_UNAVAILABLE' }, 503)
+}
+api.get('/telegram/status', async c => {
+  c.header('Cache-Control', 'no-store')
+  if (!telegram) return c.json({ enabled: false, linked: false, canLink: false })
+  try { return c.json(await telegramStatus(telegram, await currentUser(c))) } catch (error) { return telegramFailure(c, error) }
+})
+api.post('/telegram/webhook', bodyLimit({ maxSize: 64 * 1024 }), async c => {
+  c.header('Cache-Control', 'no-store')
+  if (!telegram || !secureEqual(c.req.header('X-Telegram-Bot-Api-Secret-Token') ?? '', telegram.webhookSecret)) return c.json({ error: 'NOT_FOUND' }, 404)
+  const body = await c.req.json().catch(() => null)
+  if (!body || typeof body !== 'object') return c.json({ error: 'INVALID_INPUT' }, 400)
+  try { await processUpdate(telegram, body); return c.json({ ok: true }) } catch (error) { return telegramFailure(c, error) }
+})
+api.post('/auth/telegram/login', bodyLimit({ maxSize: 16 * 1024 }), async c => {
+  c.header('Cache-Control', 'no-store')
+  if (!telegram) return c.json({ error: 'TELEGRAM_DISABLED' }, 503)
+  if (c.req.header('origin') !== telegram.origin) return c.json({ error: 'FORBIDDEN' }, 403)
+  const limited = await tooMany(c, 'telegram-login', 30, 60_000); if (limited) return limited
+  const body = await c.req.json().catch(() => null)
+  if (!body || typeof body.initData !== 'string' || typeof body.create !== 'boolean') return c.json({ error: 'INVALID_INPUT' }, 400)
+  try {
+    const active = await currentUser(c)
+    if (active) {
+      const user = await verifyLinkedSession(telegram, active, body.initData)
+      return c.json({ user: publicUser(user) })
+    }
+    const result = await loginTelegram(telegram, body.initData, body.create, { userAgent: c.req.header('user-agent'), ipHash: hashIp(requestIp(c)) })
+    setCookie(c, SESSION_COOKIE, result.sessionId, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'Lax', path: '/', maxAge: 60*60*24*7 })
+    return c.json({ user: publicUser(result.user) })
+  } catch (error) { return telegramFailure(c, error) }
+})
+api.post('/auth/telegram/link/start', bodyLimit({ maxSize: 4096 }), async c => {
+  c.header('Cache-Control', 'no-store')
+  if (!telegram) return c.json({ error: 'TELEGRAM_DISABLED' }, 503)
+  if (c.req.header('origin') !== telegram.origin) return c.json({ error: 'FORBIDDEN' }, 403)
+  const limited = await tooMany(c, 'telegram-link-start', 5, 15*60_000); if (limited) return limited
+  const body = await c.req.json().catch(() => null)
+  if (!body || typeof body.password !== 'string') return c.json({ error: 'INVALID_INPUT' }, 400)
+  try { return c.json(await startLink(telegram, await currentUser(c), body.password)) } catch (error) { return telegramFailure(c, error) }
+})
+api.get('/auth/telegram/link/status', async c => {
+  c.header('Cache-Control', 'no-store')
+  if (!telegram) return c.json({ error: 'TELEGRAM_DISABLED' }, 503)
+  const limited = await tooMany(c, 'telegram-link-status', 60, 60_000); if (limited) return limited
+  const id = c.req.query('id') ?? ''
+  if (!/^[A-Za-z0-9_-]{24}$/.test(id)) return c.json({ error: 'INVALID_INPUT' }, 400)
+  try { return c.json(await linkStatus(telegram, await currentUser(c), id)) } catch (error) { return telegramFailure(c, error) }
+})
+api.post('/auth/telegram/link/confirm', bodyLimit({ maxSize: 4096 }), async c => {
+  c.header('Cache-Control', 'no-store')
+  if (!telegram) return c.json({ error: 'TELEGRAM_DISABLED' }, 503)
+  if (c.req.header('origin') !== telegram.origin) return c.json({ error: 'FORBIDDEN' }, 403)
+  const limited = await tooMany(c, 'telegram-link-confirm', 10, 60_000); if (limited) return limited
+  const body = await c.req.json().catch(() => null)
+  if (!body || typeof body.id !== 'string' || !/^[A-Za-z0-9_-]{24}$/.test(body.id)) return c.json({ error: 'INVALID_INPUT' }, 400)
+  try { return c.json(await confirmLink(telegram, await currentUser(c), body.id)) } catch (error) { return telegramFailure(c, error) }
+})
 
 api.get('/commerce/partners', c => {
   c.header('Cache-Control', 'no-store')
@@ -438,5 +503,3 @@ api.post('/auth/reset-password',async(c)=>{const limited=await tooMany(c,'reset-
 
 export type AppType = typeof app
 export default app
-
-

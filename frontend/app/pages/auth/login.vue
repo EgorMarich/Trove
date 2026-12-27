@@ -7,7 +7,7 @@ import { useAuth } from '../../../composables/useAuth';
 const route = useRoute()
 const redirectAfterLogin = () => {
   const path = route.query.redirect
-  if (path === '/account/radar') return path
+  if (path === '/account/radar' || path === '/account/telegram') return path
   if (typeof path === 'string' && path.startsWith('/tours/')) {
     try {
       const id = decodeURIComponent(path.slice('/tours/'.length))

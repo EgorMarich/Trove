@@ -1,7 +1,10 @@
+import { telegramConfig } from '../../modules/telegram/config'
+
 type Environment = Record<string, string | undefined>
 const requiredInProduction = ['DATABASE_URL', 'REDIS_URL', 'FRONTEND_ORIGIN', 'OPS_METRICS_TOKEN'] as const
 
 export function validateEnvironment(env: Environment = process.env) {
+  telegramConfig(env)
   const production = env.NODE_ENV === 'production'
   const paymentProvider = env.PAYMENT_PROVIDER || (production ? 'disabled' : 'mock-payment')
   if (!['disabled', 'mock-payment', 'yookassa'].includes(paymentProvider)) throw new Error('UNSUPPORTED_PAYMENT_PROVIDER')

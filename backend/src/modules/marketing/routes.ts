@@ -16,7 +16,7 @@ async function authorized(c:Context){
   const sessionId=getCookie(c,cookieName)
   if(!sessionId)return false
   const session=await authRepository.findSession(sessionId)
-  if(!session)return false
+  if(!session || session.authMethod === 'telegram')return false
   const user=await authRepository.findUserById(session.userId)
   return Boolean(user && ['admin','manager','editor'].includes(user.role))
 }

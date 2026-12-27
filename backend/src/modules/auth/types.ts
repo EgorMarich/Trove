@@ -20,6 +20,7 @@ export interface User {
 }
 
 export interface Session {
+  authMethod?: 'password' | 'telegram'
   id: string
   userId: string
   createdAt: string
