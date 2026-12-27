@@ -28,6 +28,9 @@
       </div>
     </header>
 
+    <nav class="section-nav" aria-label="Разделы предложения">
+      <a v-for="section in sections" :key="section.id" :href="'#' + section.id" @click.prevent="goToSection(section.id)">{{ section.label }}</a>
+    </nav>
     <div class="detail-layout">
         <section class="gallery" aria-label="Фотографии отеля" @keydown.left.prevent="prevImage" @keydown.right.prevent="nextImage">
           <div class="visual">
@@ -37,6 +40,7 @@
               <span>Фотографии отеля недоступны</span>
             </div>
             <span v-if="tour.badge && badgeLabel[tour.badge]" class="photo-badge">{{ badgeLabel[tour.badge] }}</span>
+            <button v-if="activeImage" type="button" class="expand-photo" @click="galleryOpen = true"><Maximize2 :size="16" /> Все фото · {{ photos.length }}</button>
             <template v-if="photos.length > 1">
               <button class="photo-nav prev" type="button" aria-label="Предыдущее фото" @click="prevImage"><ChevronLeft :size="23" /></button>
               <button class="photo-nav next" type="button" aria-label="Следующее фото" @click="nextImage"><ChevronRight :size="23" /></button>
@@ -48,6 +52,7 @@
               <img :src="image" alt="" loading="lazy" @error="markPhotoFailed(image)" />
             </button>
           </div>
+          <PhotoViewer :open="galleryOpen" :photos="photos" :index="activeIndex" :title="tour.hotel || tour.title || 'Отель'" @select="activeIndex = $event" @close="galleryOpen = false" @failed="markPhotoFailed" />
         </section>
 
       <aside class="booking-column" aria-label="Стоимость и бронирование">
@@ -57,18 +62,27 @@
             <strong class="price-value">{{ price.label }}</strong>
             <span v-if="updatedLabel" class="updated">Обновлено {{ updatedLabel }}</span>
           </div>
+          <div v-if="detailsEnabled" class="check-summary">
+            <div v-if="lastQuote" class="quote"><span>Цена по последней проверке</span><strong>{{ lastQuote.label }}</strong><small v-if="lastQuote.checkedAt">{{ lastQuote.checkedAt }}</small></div>
+            <p v-if="offerDetails?.status === 'unavailable'" role="status">По данным оператора предложение недоступно.</p>
+            <button class="link-btn check-link" type="button" :disabled="detailsLoading" @click="checkFromSummary">{{ detailsLoading ? 'Проверяем…' : lastQuote ? 'Повторить проверку' : 'Уточнить цену и наличие' }}</button>
+            <small>Исходная и уточнённая цены могут различаться; проверка не резервирует тур.</small>
+          </div>
           <dl class="booking-summary">
             <div v-if="tour.departureDate"><dt>{{ tour.inventory === 'hotel' ? 'Заезд' : 'Вылет' }}</dt><dd>{{ tour.departureDate }}</dd></div>
             <div v-if="tour.duration > 0"><dt>Длительность</dt><dd>{{ tour.duration }} ноч.</dd></div>
+            <div v-if="guests"><dt>Туристы</dt><dd>{{ guests }}</dd></div>
             <div v-if="meal"><dt>Питание</dt><dd>{{ meal }}</dd></div>
             <div v-if="tour.room"><dt>Размещение</dt><dd>{{ tour.room }}</dd></div>
             <div><dt>Источник</dt><dd>{{ providerName }}</dd></div>
             <div v-if="tour.operator"><dt>Туроператор</dt><dd>{{ tour.operator }}</dd></div>
           </dl>
+          <div ref="bookingActions" id="tour-booking" tabindex="-1" class="booking-actions">
           <a v-if="bookingUrl" :href="bookingUrl" target="_blank" rel="noopener noreferrer" class="primary">Перейти к оператору <ArrowUpRight :size="19" /></a>
-          <PartnerSearch v-else-if="commerceMode === 'partner-search'" :key="tour.id" :offer-id="tour.id" />
+          <PartnerSearch v-else-if="commerceMode === 'partner-search'" :key="tour.id" :offer-id="tour.id" @availability="partnerAvailable = $event" />
           <button v-else type="button" class="primary" disabled>Бронирование недоступно</button>
           <div v-if="bookingUrl" class="action-note"><ShieldCheck :size="20" /><span>Проверьте актуальную цену и наличие у оператора перед оплатой.</span></div>
+          </div>
           <RadarWatchButton v-if="['sletat','booking-com'].includes(providerId) && tour.priceUpdatedAt" :key="tour.id + tour.priceUpdatedAt" :offer-id="tour.id" :provider-id="providerId" :seen-at="tour.priceUpdatedAt" />
         </div>
         <div class="travel-note">
@@ -78,7 +92,7 @@
       </aside>
 
       <div class="detail-main">
-        <section class="panel">
+        <section id="tour-overview" class="panel" tabindex="-1">
           <h2>{{ tour.inventory === 'hotel' ? 'О проживании' : 'О туре' }}</h2>
           <div class="trip-grid">
             <div><CalendarDays :size="21" /><div><span>{{ tour.inventory === 'hotel' ? 'Дата заезда' : 'Дата вылета' }}</span><strong>{{ tour.departureDate || 'Уточняется' }}</strong></div></div>
@@ -98,7 +112,7 @@
           </div>
         </section>
 
-        <section v-if="detailsEnabled" class="panel">
+        <section v-if="detailsEnabled" id="tour-conditions" class="panel" tabindex="-1">
           <h2>Актуальные условия тура</h2>
           <p>Запросим данные непосредственно у туроператора. Цена и наличие могут измениться перед бронированием.</p>
           <button class="link-btn" type="button" :disabled="detailsLoading" @click="loadOfferDetails">{{ detailsLoading ? 'Проверяем…' : 'Уточнить цену и условия' }}</button>
@@ -108,19 +122,19 @@
             <p v-else-if="offerDetails.status === 'unavailable'">Предложение недоступно по данным оператора.</p>
             <p v-else-if="offerDetails.status === 'error'">Оператор не подтвердил данные. Попробуйте позже.</p>
             <template v-else>
-              <p v-if="offerDetails.quote"><strong>Цена по последней проверке: {{ offerDetails.quote.amount.toLocaleString('ru-RU', { style: 'currency', currency: offerDetails.quote.currency }) }}</strong></p>
+              <p v-if="lastQuote"><strong>Цена по последней проверке: {{ lastQuote.label }}</strong></p>
               <p v-if="offerDetails.operator">Туроператор: {{ offerDetails.operator }}</p>
               <p v-if="offerDetails.tourName">{{ offerDetails.tourName }}</p>
               <p v-if="offerDetails.hotelAvailability === 'available'">Наличие номера: доступен</p>
               <p v-else-if="offerDetails.hotelAvailability === 'on_request'">Номер по запросу</p>
               <p v-if="offerDetails.transportIncluded !== undefined">Перевозка: {{ offerDetails.transportIncluded ? 'включена' : 'не включена' }}</p>
               <ul v-if="offerDetails.services?.length"><li v-for="(service, index) in offerDetails.services" :key="index">{{ service.name }}</li></ul>
-              <p v-if="!offerDetails.quote">Уточнённая цена не предоставлена.</p>
+              <p v-if="!lastQuote">Уточнённая цена не предоставлена.</p>
             </template>
           </div>
         </section>
 
-        <section v-if="tour.description || tour.hotelFacilities?.length" class="panel">
+        <section v-if="tour.description || tour.hotelFacilities?.length" id="tour-hotel" class="panel" tabindex="-1">
           <h2>Об отеле</h2>
           <template v-if="tour.description">
             <p class="desc">{{ !descExpanded && tour.description.length > 220 ? tour.description.slice(0, 220).trimEnd() + "…" : tour.description }}</p>
@@ -139,7 +153,7 @@
           </template>
         </section>
 
-        <section v-if="tour.inventory !== 'hotel' && (tour.departure || tour.destination)" class="panel route-card">
+        <section v-if="tour.inventory !== 'hotel' && (tour.departure || tour.destination)" id="tour-route" class="panel route-card" tabindex="-1">
           <h2>Маршрут</h2>
           <div class="route-line">
             <div><span>Откуда</span><strong>{{ tour.departure || 'Уточняется' }}</strong></div>
@@ -149,7 +163,7 @@
           <p>{{ tour.flight?.direct ? 'Прямой перелёт' : 'Условия перелёта уточняются у оператора' }}</p>
         </section>
 
-        <section v-if="canLoadRooms || tour.roomTypes?.length" class="panel rooms-section">
+        <section v-if="canLoadRooms || tour.roomTypes?.length" id="tour-rooms" class="panel rooms-section" tabindex="-1">
           <h2>Номера в отеле</h2>
           <p v-if="roomsLoading" role="status">Загружаем информацию о номерах…</p>
           <p v-else-if="roomsError" role="alert">{{ roomsError }} <button class="link-btn" type="button" @click="loadRooms">Повторить</button></p>
@@ -173,7 +187,7 @@
           <p v-else>Подробная информация о номерах пока недоступна.</p>
         </section>
 
-        <section v-if="hasMap || tour.phone" class="panel hotel-card">
+        <section v-if="hasMap || tour.phone" id="tour-location" class="panel hotel-card" tabindex="-1">
           <h2>Расположение и контакты</h2>
           <p v-if="locationLabel">{{ locationLabel }}</p>
           <div class="hotel-meta">
@@ -186,9 +200,10 @@
 
     </div>
 
-    <div v-if="bookingUrl" class="mobile-booking-bar">
+    <div v-if="(bookingUrl || partnerAvailable) && !bookingVisible && !galleryOpen" class="mobile-booking-bar">
       <div><small>{{ price.full ? 'Полная цена' : 'Цена предложения' }}</small><strong>{{ price.label }}</strong></div>
-      <a :href="bookingUrl" target="_blank" rel="noopener noreferrer" class="primary">К оператору <ArrowUpRight :size="15" /></a>
+      <a v-if="bookingUrl" :href="bookingUrl" target="_blank" rel="noopener noreferrer" class="primary">К оператору <ArrowUpRight :size="15" /></a>
+      <button v-else type="button" class="primary" @click="goToSection('tour-booking')">К партнёрам <ArrowUpRight :size="15" /></button>
     </div>
   </div>
 
@@ -211,20 +226,21 @@ import {
   ArrowUpRight, BedDouble, CalendarDays, ChevronDown, ChevronLeft, ChevronRight,
   Heart, Plane, ShieldCheck, Star, Waves, Wifi, Utensils, Car, Dumbbell, Sparkles,
   Snowflake, Coffee, Tv, Bath, Wind, Trees, Umbrella, Baby, PawPrint, Accessibility,
-  Check, Phone, MapPin, Clock,
+  Check, Phone, MapPin, Clock, Maximize2,
 } from '@lucide/vue'
 import { badgeLabel } from '@entities/tours/model/tour'
 import { useTours } from '@composables/useTours'
 import { useApi } from '@composables/useApi'
-import type { Tour, OfferDetails } from '~/types/tours'
+import type { Tour, OfferDetails } from '../../../types/tours'
 import { useAnalytics } from '../../../composables/useAnalytics'
 import { useAuth } from '../../../composables/useAuth'
 import { usePersonalization } from '../../../composables/usePersonalization'
 import { useComparison } from '../../../composables/useComparison'
 import CompareButton from '../../../features/comparison/ui/CompareButton.vue'
 import RadarWatchButton from '../../../features/radar/ui/RadarWatchButton.vue'
+import PhotoViewer from '../../../features/tour-detail/ui/PhotoViewer.vue'
 import PartnerSearch from '../../../features/commerce/ui/PartnerSearch.vue'
-import { coordinatesValid, mealName, offerPrice, priceDate, tourPhotos, webUrl } from '../../../features/tour-detail/model/presentation'
+import { coordinatesValid, mealName, offerPrice, priceDate, tourPhotos, webUrl, checkedQuote, guestLabel, galleryIndex } from '../../../features/tour-detail/model/presentation'
 
 const facilityIcons: Record<string, Component> = {
   'бассейн': Waves, 'открытый бассейн': Waves, 'крытый бассейн': Waves,
@@ -272,6 +288,44 @@ const roomsError = ref('')
 const favoriteLoading = ref(false)
 const favoriteError = ref('')
 let requestVersion = 0
+const galleryOpen = ref(false)
+const partnerAvailable = ref(false)
+const bookingActions = ref<HTMLElement | null>(null)
+const bookingVisible = ref(false)
+let bookingObserver: IntersectionObserver | undefined
+watch(bookingActions, (el) => {
+  bookingObserver?.disconnect()
+  bookingVisible.value = false
+  if (!el || typeof IntersectionObserver === 'undefined') return
+  bookingObserver = new IntersectionObserver(entries => {
+    bookingVisible.value = entries.some(entry => entry.target === bookingActions.value && entry.isIntersecting && entry.intersectionRatio >= .5)
+  }, { threshold: [.5] })
+  bookingObserver.observe(el)
+}, { flush: 'post' })
+const goToSection = (id: string) => {
+  const target = document.getElementById(id)
+  if (!target) return
+  target.focus({ preventScroll: true })
+  target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+}
+const checkFromSummary = () => {
+  goToSection('tour-conditions')
+  void loadOfferDetails()
+}
+const lastQuote = computed(() => checkedQuote(offerDetails.value))
+const guests = computed(() => guestLabel(tour.value?.adults, tour.value?.children))
+const sections = computed(() => {
+  const item = tour.value
+  if (!item) return []
+  return [
+    { id: 'tour-overview', label: item.inventory === 'hotel' ? 'О проживании' : 'О туре' },
+    ...(detailsEnabled.value ? [{ id: 'tour-conditions', label: 'Условия' }] : []),
+    ...(item.description || item.hotelFacilities?.length ? [{ id: 'tour-hotel', label: 'Отель' }] : []),
+    ...(item.inventory !== 'hotel' && (item.departure || item.destination) ? [{ id: 'tour-route', label: 'Маршрут' }] : []),
+    ...(canLoadRooms.value || item.roomTypes?.length ? [{ id: 'tour-rooms', label: 'Номера' }] : []),
+    ...(hasMap.value || item.phone ? [{ id: 'tour-location', label: 'Расположение' }] : []),
+  ]
+})
 
 const photos = computed(() => tourPhotos(tour.value?.images, tour.value?.image).filter(url => !failedImages.value.includes(url)))
 const activeImage = computed(() => photos.value[activeIndex.value] ?? '')
@@ -282,8 +336,8 @@ const markPhotoFailed = (url: string) => {
   const previousIndex = photos.value.indexOf(current)
   activeIndex.value = previousIndex >= 0 ? previousIndex : Math.max(0, Math.min(activeIndex.value, photos.value.length - 1))
 }
-const prevImage = () => { if (photos.value.length > 1) activeIndex.value = (activeIndex.value - 1 + photos.value.length) % photos.value.length }
-const nextImage = () => { if (photos.value.length > 1) activeIndex.value = (activeIndex.value + 1) % photos.value.length }
+const prevImage = () => { if (photos.value.length > 1) activeIndex.value = galleryIndex(activeIndex.value, -1, photos.value.length) }
+const nextImage = () => { if (photos.value.length > 1) activeIndex.value = galleryIndex(activeIndex.value, 1, photos.value.length) }
 
 const locationLabel = computed(() => [...new Set([tour.value?.destination, tour.value?.city].filter(Boolean))].join(' · '))
 const price = computed(() => offerPrice(tour.value?.fullPrice, tour.value?.price, tour.value?.currency))
@@ -357,6 +411,8 @@ const loadTour = async () => {
   const version = ++requestVersion
   const id = String(route.params.id)
   loading.value = true
+  galleryOpen.value = false
+  partnerAvailable.value = false
   tour.value = null
   providerName.value = 'Trove'
   providerId.value = ''
@@ -393,7 +449,7 @@ const loadTour = async () => {
 
 onMounted(loadTour)
 watch(() => route.params.id, (id) => { if (id) void loadTour() })
-onBeforeUnmount(() => { requestVersion++ })
+onBeforeUnmount(() => { requestVersion++; bookingObserver?.disconnect() })
 </script>
 
 <style scoped lang="scss">
@@ -514,5 +570,24 @@ h3 { margin: 18px 0 10px; font-size: 17px; }
   .visual > img,.loading-heading,.loading-photo,.loading-copy { animation: none; }
   .photo-nav:active { transform: translateY(-50%); }.primary:active,.favorite-detail:active { transform: none; }
 }
+/* Conversion-specific controls; shared cards retain their existing styles. */
+.section-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.section-nav a { display: inline-flex; padding: 9px 13px; border: 1px solid var(--line); border-radius: 9px; color: var(--detail-forest); font-size: 13px; font-weight: 700; text-decoration: none; background: var(--paper); transition: background .2s, transform .2s; }
+.section-nav a:hover { background: var(--detail-accent); }
+.section-nav a:active { transform: scale(.97); }
+.panel,.booking-actions { scroll-margin-top: calc(var(--header-height,70px) + 18px); }
+.expand-photo { position: absolute; bottom: 14px; left: 14px; display: flex; align-items: center; gap: 6px; padding: 9px 12px; border: 0; border-radius: 8px; background: #fff; color: var(--detail-forest); font-size: 12px; font-weight: 800; cursor: pointer; }
+.check-summary { display: grid; gap: 5px; margin-top: 12px; }
+.check-summary small { color: var(--muted); font-size: 11px; line-height: 1.5; }
+.check-summary p { margin: 0; color: #913e29; font-size: 12px; }
+.check-link { justify-self: start; text-align: left; margin: 0; }
+.check-link:disabled { cursor: wait; opacity: .7; }
+.quote { display: grid; gap: 3px; background: #eef8df; padding: 12px; border-radius: 9px; }
+.quote span { font-size: 12px; color: #365b26; }.quote strong { font-size: 19px; overflow-wrap: anywhere; }
+.primary,.favorite-detail,.expand-photo,.photo-nav { transition: background .2s, border-color .2s, transform .2s; }
+.expand-photo:hover { background: var(--detail-accent); }.expand-photo:active { transform: scale(.97); }
+.section-nav a:focus-visible,.primary:focus-visible,.favorite-detail:focus-visible,.expand-photo:focus-visible,.photo-nav:focus-visible,.thumbnails button:focus-visible,.link-btn:focus-visible,.panel:focus-visible,.booking-actions:focus-visible { outline: 2px solid #55773d; outline-offset: 3px; }
+@media(max-width: 540px) { .section-nav { flex-wrap: nowrap; overflow-x: auto; padding: 4px; }.section-nav a { flex-shrink: 0; }.expand-photo { left: 8px; bottom: 8px; }.photo-counter { right: 8px; bottom: 8px; } }
+@media(prefers-reduced-motion: reduce) { .section-nav a,.primary,.favorite-detail,.expand-photo,.photo-nav { transition: none; }.section-nav a:active,.expand-photo:active { transform: none; } }
 </style>
 
