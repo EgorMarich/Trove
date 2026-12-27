@@ -23,17 +23,19 @@
 
       <section class="panel"><div class="panel-head"><div><span class="eyebrow">Сохранённые поиски</span><h2>Ваши запросы</h2></div></div><div v-if="!savedSearches.length" class="empty-inline"><Search :size="18" /><span>Сохранённых поисков пока нет.</span></div><div v-for="item in savedSearches" :key="item.id" class="saved"><div><strong>{{ item.name }}</strong><small>{{ new Date(item.updatedAt).toLocaleDateString('ru-RU') }}</small></div><div class="saved-search-actions"><NuxtLink :to="{ path: '/tours', query: item.params }" class="panel-link">Открыть <ArrowRight :size="14" /></NuxtLink><button type="button" @click="removeSearch(item.id)">Удалить</button></div></div></section>
 
-      <section class="panel full"><div class="panel-head"><div><span class="eyebrow">Коммуникации</span><h2>Персональные предложения</h2></div><span class="status-dot" :class="{on:marketingEnabled}"><i /> {{marketingEnabled?'Включены':'Выключены'}}</span></div><p class="muted">Управляйте маркетинговыми и сервисными сообщениями отдельно для каждого канала.</p><NuxtLink to="/account/communications" class="panel-link">Настроить коммуникации <ArrowRight :size="15" /></NuxtLink></section>
+      <section class="panel full"><div class="panel-head"><div><span class="eyebrow">Коммуникации</span><h2>Персональные предложения</h2></div><span class="status-dot" :class="{on:marketingEnabled}"><i /> {{marketingEnabled?'Включены':'Выключены'}}</span></div><p class="muted">Управляйте маркетинговыми и сервисными сообщениями отдельно для каждого канала.</p><NuxtLink to="/account/communications" class="panel-link">Настроить коммуникации <ArrowRight :size="15" /></NuxtLink><NuxtLink v-if="telegramEnabled" to="/account/telegram" class="panel-link">Подключить Telegram <ArrowRight :size="15" /></NuxtLink></section>
     </div>
   </main>
 </template>
 <script setup lang="ts">
 import { ArrowRight, ArrowUpRight, Bell, BriefcaseBusiness, Check, Heart, LogOut, Search, TrendingDown, UserRound } from '@lucide/vue'
 import { useAuth } from '../../../composables/useAuth';
+import { useApi } from '../../../composables/useApi';
+const telegramEnabled=ref(false); const accountApi=useApi();
 import { useLoyalty } from '../../../composables/useLoyalty';
 import { usePersonalization } from '../../../composables/usePersonalization';
 const auth=useAuth(); const user=auth.user; const loyalty=useLoyalty(); const personalization=usePersonalization(); const preferences=personalization.preferences; const savedSearches=personalization.savedSearches
-onMounted(async()=>{await auth.load();if(!auth.user.value){await navigateTo('/auth/login');return}await personalization.load(true); await loyalty.load()})
+onMounted(async()=>{await auth.load();if(!auth.user.value){await navigateTo('/auth/login');return}void accountApi<{enabled:boolean}>('/api/telegram/status').then(result=>{telegramEnabled.value=result.enabled}).catch(()=>undefined); await personalization.load(true); await loyalty.load()})
 const marketingEnabled=computed(()=>Boolean(user.value?.marketingEmailConsent||user.value?.marketingSmsConsent)); const formatMoney=(value:number)=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:0}).format(value); const removeSearch=async(id:string)=>{await personalization.deleteSearch(id)}; const logout=async()=>{await auth.logout();await navigateTo('/')}
 </script>
 <style scoped lang="scss">
@@ -42,4 +44,3 @@ const marketingEnabled=computed(()=>Boolean(user.value?.marketingEmailConsent||u
 
 @media (min-width: 761px) and (max-width: 1000px){.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
-

@@ -26,6 +26,7 @@ const userFromRow = (row: Record<string, unknown>): User => ({
 })
 
 const sessionFromRow = (row: Record<string, unknown>): Session => ({
+  authMethod: row.auth_method === 'telegram' ? 'telegram' : 'password',
   id: String(row.id),
   userId: String(row.user_id),
   createdAt: new Date(String(row.created_at)).toISOString(),
@@ -102,7 +103,7 @@ export const authRepository = {
   async createSession(userId: string, meta: Pick<Session, 'userAgent' | 'ipHash'>) {
     const now = new Date()
     const session: Session = {
-      id: randomToken(32), userId, createdAt: now.toISOString(), lastActivityAt: now.toISOString(),
+      authMethod: 'password', id: randomToken(32), userId, createdAt: now.toISOString(), lastActivityAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + 1000 * 60 * 60 * 24 * 30).toISOString(), ...meta,
     }
     if (!databaseEnabled) {
@@ -121,12 +122,14 @@ export const authRepository = {
     if (!databaseEnabled) {
       const session = sessions.get(id)
       if (!session) return undefined
+      if (session.authMethod === 'telegram' && (users.get(session.userId)?.role !== 'user' || users.get(session.userId)?.status !== 'active')) return undefined
       if (new Date(session.expiresAt).getTime() <= Date.now()) { sessions.delete(id); return undefined }
       session.lastActivityAt = new Date().toISOString()
       return session
     }
     const result = await query<Record<string, unknown>>(
-      `UPDATE sessions SET last_activity_at = now() WHERE id=$1 AND expires_at > now() RETURNING *`, [id],
+      `UPDATE sessions SET last_activity_at = now() WHERE id=$1 AND expires_at > now()
+        AND (auth_method='password' OR EXISTS (SELECT 1 FROM users u WHERE u.id=sessions.user_id AND u.role='user' AND u.status='active')) RETURNING *`, [id],
     )
     return result.rows[0] ? sessionFromRow(result.rows[0]) : undefined
   },

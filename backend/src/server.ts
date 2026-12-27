@@ -9,6 +9,8 @@ import { startRadarWorker } from './modules/radar/worker'
 import { logger } from './infrastructure/observability/logger'
 import { startMarketingAutomationWorker } from './infrastructure/operations/marketing-automation-worker'
 
+import { startTelegramWorker } from './modules/telegram/worker'
+
 const port = Number(process.env.PORT || 3001)
 const hostname = process.env.HOST || '127.0.0.1'
 
@@ -17,6 +19,7 @@ const stopReconciliationWorker = startReconciliationWorker()
 const stopMarketingAutomationWorker = startMarketingAutomationWorker()
 const stopRadarWorker = startRadarWorker()
 const stopConversionRetention = startConversionRetention()
+const stopTelegramWorker = startTelegramWorker()
 
 let shuttingDown = false
 async function shutdown(signal: string) {
@@ -26,7 +29,7 @@ async function shutdown(signal: string) {
   stopReconciliationWorker()
   stopMarketingAutomationWorker()
   server.close(async () => {
-    await Promise.allSettled([stopRadarWorker(), stopConversionRetention()])
+    await Promise.allSettled([stopRadarWorker(), stopConversionRetention(), stopTelegramWorker()])
     await Promise.allSettled([closeDatabase(), closeRedis()])
     process.exit(0)
   })
