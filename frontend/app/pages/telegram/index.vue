@@ -29,7 +29,7 @@
 <script setup lang="ts">
 import { ArrowUpRight } from '@lucide/vue'
 import { useAuth } from '@composables/useAuth'
-import MiniPicks from '../../features/telegram/ui/MiniPicks.vue'
+import MiniPicks from '@features/telegram/ui/MiniPicks.vue'
 import MiniSearch from '@features/telegram/ui/MiniSearch.vue'
 import { miniRoot } from '@features/telegram/model/navigation'
 import { selectionFeedback } from '@features/telegram/model/sdk'
