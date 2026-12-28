@@ -56,6 +56,12 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
     assert.equal((await guest('/api/telegram/status')).body.enabled,true)
     assert.equal((await auth(guest,initData(tgId))).body.error,'ACCOUNT_NOT_LINKED')
     assert.equal((await account('/api/auth/login','POST',{identifier:user.email,password:'fixture-password'})).status,200)
+    const searches = '/api/me/saved-searches'
+    assert.equal((await guest(searches)).status,401)
+    const saved = await account(searches,'POST',{name:'Анталья',params:{priceTo:'120000',countryIds:'1'}})
+    assert.equal(saved.status,201)
+    assert.equal((await account(searches)).body.items[0].params.priceTo,'120000')
+    assert.equal((await query('SELECT id FROM trove_saved_searches WHERE user_id=$1',[user.id])).rows[0].id,saved.body.item.id)
     const endpoint = '/api/me/notification-choices'
     assert.equal((await guest(endpoint)).status,401)
     assert.equal((await account(endpoint+'?watch=unknown')).status,409)
@@ -184,9 +190,12 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
       WHERE user_id=$1 AND scope=$2 ORDER BY purpose,id DESC`,[user.id,watchId])).rows
     assert.deepEqual(latest.map(r=>[r.purpose,r.granted]),[['priceEmail',true],['priceTelegram',false]])
     const newId = randomInt(100000000, 999999999)
-    const created = await auth(browser(),initData(newId),true)
+    const otherAccount = browser()
+    const created = await auth(otherAccount,initData(newId),true)
     assert.equal(created.status,200)
     ids.push(created.body.user.id)
+    assert.deepEqual((await otherAccount(searches)).body.items,[])
+    assert.equal((await otherAccount(searches+'/'+saved.body.item.id,'DELETE')).status,404)
     assert.equal(created.body.user.role,'user')
     assert.equal(created.body.user.marketingEmailConsent,false)
     assert.equal(created.body.user.email,undefined)

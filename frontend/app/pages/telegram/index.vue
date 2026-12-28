@@ -22,12 +22,14 @@
         <ArrowUpRight :size="20" class="banner-arrow" />
       </NuxtLink>
     </div>
+    <MiniPicks v-if="auth.user.value" :key="auth.user.value.id" :root="root" />
   </main>
 </template>
 
 <script setup lang="ts">
 import { ArrowUpRight } from '@lucide/vue'
 import { useAuth } from '@composables/useAuth'
+import MiniPicks from '../../features/telegram/ui/MiniPicks.vue'
 import MiniSearch from '@features/telegram/ui/MiniSearch.vue'
 import { miniRoot } from '@features/telegram/model/navigation'
 import { selectionFeedback } from '@features/telegram/model/sdk'
