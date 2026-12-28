@@ -53,6 +53,24 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
     assert.equal((await guest('/api/telegram/status')).body.enabled,true)
     assert.equal((await auth(guest,initData(tgId))).body.error,'ACCOUNT_NOT_LINKED')
     assert.equal((await account('/api/auth/login','POST',{identifier:user.email,password:'fixture-password'})).status,200)
+    const endpoint = '/api/me/notification-choices'
+    assert.equal((await guest(endpoint)).status,401)
+    assert.equal((await account(endpoint+'?watch=unknown')).status,409)
+    await query('UPDATE users SET email_verified_at=now() WHERE id=$1',[user.id])
+    const read = async () => (await account(endpoint)).body
+    const initial = await read()
+    assert.equal(initial.selected.advertising,false)
+    const choice = (revision:string,changes:Record<string,boolean>) =>
+      account(endpoint,'PATCH',{version:initial.version,revision,source:'account',changes})
+    assert.equal((await choice(initial.revision,{advertising:true})).status,409)
+    const yes = {advertising:true,processing:true}
+    assert.equal((await choice(initial.revision,yes)).status,200)
+    const activeChoices = await read()
+    assert.equal(activeChoices.selected.advertising,true)
+    assert.equal((await choice(activeChoices.revision,{advertising:false,processing:false})).status,200)
+    assert.equal((await choice(initial.revision,yes)).status,409)
+    assert.equal((await read()).selected.advertising,false)
+    assert.equal((await query('SELECT id FROM notification_choices WHERE user_id=$1',[user.id])).rowCount,4)
     assert.equal((await account('/api/auth/telegram/link/start','POST',{password:'incorrect'})).status,401)
     const generated = await account('/api/auth/telegram/link/start','POST',{password:'fixture-password'})
     assert.equal(generated.status,200)
@@ -67,6 +85,17 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
     assert.equal((await account('/api/auth/telegram/link/status?id='+linkId)).body.state,'claimed')
     assert.equal((await auth(guest,initData(tgId),true)).body.error,'TELEGRAM_LINK_CONFLICT')
     assert.equal((await account('/api/auth/telegram/link/confirm','POST',{id:linkId})).status,200)
+    const watchId = randomUUID()
+    await query(`INSERT INTO radar_watches(id,user_id,fingerprint,provider_id,offer_id,snapshot,mode,currency,basis,
+      initial_price,last_price,alert_anchor,threshold,departure_on,last_observed_at)
+      VALUES($1,$2,$1,'sletat','fixture','{}','observed','RUB','full',100,100,100,5,current_date+30,now())`,[watchId,user.id])
+    const watchUrl = endpoint+'?watch='+watchId
+    const form = (await account(watchUrl)).body
+    assert.equal(form.selected.priceTelegram,false)
+    assert.equal((await account(watchUrl,'PATCH',{version:form.version,revision:form.revision,source:'tour',
+      changes:{priceEmail:true,priceTelegram:true}})).status,200)
+    assert.equal((await account(watchUrl)).body.selected.priceTelegram,true)
+    assert.equal((await read()).selected.advertising,false)
     const proof = initData(tgId)
     assert.equal((await auth(guest,proof)).body.user.id,user.id)
     assert.equal((await guest('/api/auth/me')).body.user.id,user.id)
@@ -81,6 +110,9 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
     assert.equal((await deliver(update(2,'/stop'))).status,200)
     const contact = (await query('SELECT reachable,notifications_paused FROM telegram_contacts WHERE bot_id=$1 AND telegram_user_id=$2',[botId,String(tgId)])).rows[0]
     assert.equal(contact.notifications_paused,true)
+    const latest = (await query(`SELECT DISTINCT ON (purpose) purpose,granted FROM notification_choices
+      WHERE user_id=$1 AND scope=$2 ORDER BY purpose,id DESC`,[user.id,watchId])).rows
+    assert.deepEqual(latest.map(r=>[r.purpose,r.granted]),[['priceEmail',true],['priceTelegram',false]])
     const newId = randomInt(100000000, 999999999)
     const created = await auth(browser(),initData(newId),true)
     assert.equal(created.status,200)

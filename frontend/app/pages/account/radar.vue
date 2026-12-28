@@ -54,6 +54,7 @@
             <div><span>Последняя цена</span><strong>{{ money(item.lastPrice, item.currency) }}</strong><small>{{ basisName(item.basis) }}</small></div>
             <div><span>Изменение</span><strong :class="{down: item.lastPrice < item.initialPrice}">{{ item.lastPrice === item.initialPrice ? 'Без изменений' : (item.lastPrice > item.initialPrice ? '+' : '') + money(priceDelta(item.initialPrice, item.lastPrice), item.currency) }}</strong></div>
           </div>
+          <details><summary>Настроить уведомления</summary><NotificationChoices :watch="item.id" source="radar" /></details>
           <div class="history">
             <div class="history-header"><h3>История цены</h3><span>Последнее наблюдение: {{ timestamp(item.lastObservedAt) }}</span></div>
             <p v-if="item.history.length <= 1" class="history-note">Пока есть только начальная цена. Новые точки появятся при изменениях.</p>
@@ -80,6 +81,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import NotificationChoices from '../../../features/radar/ui/NotificationChoices.vue'
 import { useTravelNavigation } from '@composables/useTravelNavigation'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowRight, ArrowUpRight, Bell, CheckCheck, ChevronRight, Info, MapPin, RefreshCw, Trash2, TrendingDown } from '@lucide/vue'

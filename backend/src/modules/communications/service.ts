@@ -10,7 +10,7 @@ function channelAllowed(user: User, event: CommunicationEvent, channel: Communic
     smsMarketing: user.marketingSmsConsent,
   })
   if (event.category === 'marketing') {
-    if (channel === 'email') return prefs.emailMarketing && Boolean(user.email) && Boolean(user.emailVerifiedAt)
+    if (channel === 'email') return false // Delivery needs confirmed opt-in and a live consent check.
     if (channel === 'sms') return prefs.smsMarketing && Boolean(user.phone) && Boolean(user.phoneVerifiedAt)
     return prefs.pushMarketing
   }
@@ -41,8 +41,8 @@ export function emitCommunication(user: User, event: CommunicationEvent) {
 }
 
 export function communicationPreferenceView(user: User) {
-  return communicationStore.getPreferences(user.id, {
+  return { ...communicationStore.getPreferences(user.id, {
     emailMarketing: user.marketingEmailConsent,
     smsMarketing: user.marketingSmsConsent,
-  })
+  }), emailMarketing: user.marketingEmailConsent }
 }
