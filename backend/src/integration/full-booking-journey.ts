@@ -33,6 +33,7 @@ async function main() {
   if (payment.status !== 'requires_payment') throw new Error(`Expected requires_payment, got ${payment.status}`)
 
   const paid = await confirmPayment(userId, payment.id)
+  if (!paid) throw new Error('PAYMENT_NOT_FOUND')
   if (paid.status !== 'succeeded') throw new Error(`Expected succeeded payment, got ${paid.status}`)
 
   const confirmed = await confirmBooking(userId, preview.id, preview.previewToken)
@@ -40,7 +41,7 @@ async function main() {
   if (!confirmed.providerOrderId) throw new Error('Missing provider order id')
 
   const storedBooking = await bookingStore.find(confirmed.id)
-  const storedPayment = paymentStore.find(payment.id)
+  const storedPayment = await paymentStore.find(payment.id)
   const events = await bookingStore.events(confirmed.id)
 
   const cancelPreview = await previewBooking(userId, {

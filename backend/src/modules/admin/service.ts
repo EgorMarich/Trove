@@ -1,6 +1,6 @@
 import { query, databaseEnabled } from '../../infrastructure/database/client'
 import { searchTours } from '../search/service'
-import { providerById } from '../providers'
+import { providers, providerById } from '../providers'
 import { getProviderHealth } from '../providers/registry'
 import { randomToken } from '../security/crypto'
 import { authRepository } from '../auth/repository'

@@ -3,7 +3,7 @@ import { query } from '../../infrastructure/database/client'
 export type SecurityEventType =
   | 'LOGIN_SUCCESS' | 'LOGIN_FAILED' | 'LOGOUT' | 'REGISTERED' | 'CONTACT_VERIFIED'
   | 'PASSWORD_RESET_REQUESTED' | 'PASSWORD_RESET_COMPLETED' | 'SESSION_REVOKED'
-  | 'BOOKING_CREATED' | 'PAYMENT_INTENT_CREATED' | 'BOOKING_CONFIRMED' | 'SECURITY_RATE_LIMITED'
+  | 'BOOKING_CREATED' | 'PAYMENT_INTENT_CREATED' | 'PAYMENT_SUCCEEDED' | 'PAYMENT_FAILED' | 'BOOKING_CONFIRMED' | 'SECURITY_RATE_LIMITED'
   | 'ADMIN_GUIDE_SAVED' | 'ADMIN_GUIDE_DELETED' | 'ADMIN_USER_UPDATED' | 'ADMIN_TOUR_UPDATED'
 
 export interface SecurityEvent { type: SecurityEventType; userId?: string; createdAt: string; ip?: string; metadata?: Record<string, unknown> }

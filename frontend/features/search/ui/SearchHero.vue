@@ -71,10 +71,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { Plane, Search } from '@lucide/vue'
-import GuestPicker from '@shared/ui/guests/GuestPicker.vue'
+import GuestPicker from '../../../shared/ui/guests/GuestPicker.vue'
 import CountrySelect from '../../../shared/ui/select/CountrySelect.vue'
 import { useCountries } from '../../../composables/useCountries'
-import DateRangePicker, { type DateRangeValue } from '@shared/ui/datePicker/DateRangePicker.vue'
+import DateRangePicker, { type DateRangeValue } from '../../../shared/ui/datePicker/DateRangePicker.vue'
 import { useAnalytics } from '@composables/useAnalytics'
 import { useRoute } from 'vue-router'
 import { DEPARTURES, MAX_COUNTRIES, parseCatalogQuery } from '../../filters/model/catalogQuery'
