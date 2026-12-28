@@ -153,14 +153,9 @@
           </template>
         </section>
 
-        <section v-if="tour.inventory !== 'hotel' && (tour.departure || tour.destination)" id="tour-route" class="panel route-card" tabindex="-1">
-          <h2>Маршрут</h2>
-          <div class="route-line">
-            <div><span>Откуда</span><strong>{{ tour.departure || 'Уточняется' }}</strong></div>
-            <span class="route-track"><Plane :size="21" /></span>
-            <div><span>Куда</span><strong>{{ tour.destination || 'Уточняется' }}</strong><small v-if="tour.city">{{ tour.city }}</small></div>
-          </div>
-          <p>{{ tour.flight?.direct ? 'Прямой перелёт' : 'Условия перелёта уточняются у оператора' }}</p>
+        <section v-if="tour.inventory !== 'hotel' && (tour.departure || tour.destination)" id="tour-route" class="flight-section" tabindex="-1">
+          <h2 class="sr-only">Маршрут</h2>
+          <BoardingPass :key="tour.id" :tour="tour" />
         </section>
 
         <section v-if="canLoadRooms || tour.roomTypes?.length" id="tour-rooms" class="panel rooms-section" tabindex="-1">
@@ -239,6 +234,7 @@ import { usePersonalization } from '../../../composables/usePersonalization'
 import { useComparison } from '../../../composables/useComparison'
 import CompareButton from '../../../features/comparison/ui/CompareButton.vue'
 import RadarWatchButton from '../../../features/radar/ui/RadarWatchButton.vue'
+import BoardingPass from '../../../features/tour-detail/ui/BoardingPass.vue'
 import PhotoViewer from '../../../features/tour-detail/ui/PhotoViewer.vue'
 import PartnerSearch from '../../../features/commerce/ui/PartnerSearch.vue'
 import { coordinatesValid, mealName, offerPrice, priceDate, tourPhotos, webUrl, checkedQuote, guestLabel, galleryIndex } from '../../../features/tour-detail/model/presentation'
@@ -456,9 +452,9 @@ onBeforeUnmount(() => { requestVersion++; bookingObserver?.disconnect() })
 
 <style scoped lang="scss">
 .page,.not-found {
-  --detail-forest: #152a11;
-  --detail-accent: #d8f49b;
-  --detail-canvas: #f6f7f1;
+  --detail-forest: var(--journey-forest);
+  --detail-accent: var(--journey-lime);
+  --detail-canvas: var(--journey-paper);
 }
 .page { width: min(1240px,calc(100% - 48px)); margin: auto; padding: 24px 0 80px; }
 .breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
@@ -518,15 +514,9 @@ h3 { margin: 18px 0 10px; font-size: 17px; }
 .rotated { transform: rotate(180deg); }
 .amenities { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .amenity { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; overflow-wrap: anywhere; }
-.route-line { display: grid; grid-template-columns: minmax(0,1fr) minmax(44px,.7fr) minmax(0,1fr); align-items: center; gap: 12px; }
-.route-line > div { min-width: 0; }.route-line > div:last-child { text-align: right; }
-.route-line span,.route-line small { display: block; color: var(--muted); font-size: 12px; margin: 3px 0; }
-.route-line strong { display: block; font-size: 19px; overflow-wrap: anywhere; }
-.route-line .route-track { display: flex; gap: 6px; align-items: center; color: var(--detail-forest); }
-.route-track::before,.route-track::after { content: ''; flex: 1; border-top: 1px dashed #91a18a; }
-.route-track svg { flex: 0 0 auto; }
-.route-card p,.hotel-card p,.rooms-section > p { color: var(--muted); font-size: 14px; line-height: 1.5; }
-.route-card p { margin: 14px 0 0; }
+.flight-section { min-width:0; scroll-margin-top:16px; }
+.hotel-card p,.rooms-section > p { color: var(--muted); font-size: 14px; line-height: 1.5; }
+
 .rooms-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .room-card { overflow: hidden; border: 1px solid var(--line); border-radius: 11px; }
 .room-photo { height: 160px; }.room-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -566,7 +556,7 @@ h3 { margin: 18px 0 10px; font-size: 17px; }
 @media(max-width: 540px) {
   .page { padding-top: 17px; }.detail-header { margin: 16px 0; gap: 7px; }.favorite-area { min-width:104px; max-width:110px; }.favorite-area .compare-pick { font-size:11px; padding:6px; gap:4px; }.favorite-detail { width: 44px; padding: 0; justify-self:end; }.favorite-detail span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }.favorite-error { max-width: 80px; font-size: 11px; }
   .visual { aspect-ratio: 4/3; border-radius: 12px; }.photo-nav { width: 40px; height: 40px; }.photo-nav.prev { left: 8px; }.photo-nav.next { right: 8px; }
-  .thumbnails button { flex-basis: 74px; }.panel { padding: 16px; border-radius: 12px; } h2 { font-size: 21px; }.trip-grid { gap: 7px; }.trip-grid > div { padding: 10px; flex-direction: column; gap: 7px; }.rooms-grid { grid-template-columns: 1fr; }.route-line strong { font-size: 16px; }
+  .thumbnails button { flex-basis: 74px; }.panel { padding: 16px; border-radius: 12px; } h2 { font-size: 21px; }.trip-grid { gap: 7px; }.trip-grid > div { padding: 10px; flex-direction: column; gap: 7px; }.rooms-grid { grid-template-columns: 1fr; }
 }
 @media(prefers-reduced-motion: reduce) {
   .visual > img,.loading-heading,.loading-photo,.loading-copy { animation: none; }
@@ -592,4 +582,3 @@ h3 { margin: 18px 0 10px; font-size: 17px; }
 @media(max-width: 540px) { .section-nav { flex-wrap: nowrap; overflow-x: auto; padding: 4px; }.section-nav a { flex-shrink: 0; }.expand-photo { left: 8px; bottom: 8px; }.photo-counter { right: 8px; bottom: 8px; } }
 @media(prefers-reduced-motion: reduce) { .section-nav a,.primary,.favorite-detail,.expand-photo,.photo-nav { transition: none; }.section-nav a:active,.expand-photo:active { transform: none; } }
 </style>
-

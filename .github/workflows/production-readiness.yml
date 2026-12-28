@@ -82,7 +82,19 @@ jobs:
       - run: pnpm --dir frontend test:radar
       - run: pnpm --dir frontend test:conversion
       - run: pnpm --dir frontend test:telegram-mini
+      - run: node --test frontend/tests/boarding.test.mjs
       - run: pnpm --dir frontend build
+      - name: Check account, itinerary and checkout on Chrome
+        working-directory: frontend
+        run: |
+          npm install --prefix "$RUNNER_TEMP/trove-ui" --ignore-scripts --no-save --no-audit playwright-core@1.55.0
+          NODE_PATH="$RUNNER_TEMP/trove-ui/node_modules" node tests/journey-ui.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: journey-screens
+          path: frontend/journey-shots/
+          retention-days: 7
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 5

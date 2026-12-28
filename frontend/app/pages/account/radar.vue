@@ -7,7 +7,7 @@
         <h1>Следите за ценами</h1>
         <p>Сохраните интересные поездки. Мы покажем, как менялась цена, и отметим заметное снижение.</p>
       </div>
-      <img src="/images/map.png" alt="" />
+      <TravelSticker name="map" class="radar-map"/>
     </header>
     <div v-if="loading" class="empty" role="status">Загружаем ваши подписки…</div>
     <div v-else-if="error && !data" class="empty" role="alert">
@@ -81,6 +81,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import TravelSticker from '../../../shared/ui/motion/TravelSticker.vue'
 import NotificationChoices from '../../../features/radar/ui/NotificationChoices.vue'
 import { useTravelNavigation } from '@composables/useTravelNavigation'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -144,7 +145,7 @@ onBeforeUnmount(() => version++)
 .radar-page{max-width:1100px;padding-top:24px;padding-bottom:70px;color:var(--ink)}
 .crumbs{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;margin-bottom:16px}.crumbs a{color:inherit;text-decoration:none}
 .radar-header{position:relative;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:28px 30px;background:#edf5dc;border:1px solid #d5e7b8;border-radius:18px;color:#203914;overflow:hidden}
-.radar-header h1{font-family:var(--font-display);font-size:clamp(30px,5vw,48px);letter-spacing:-.045em;line-height:1.05;margin:10px 0}.radar-header p{font-size:14px;max-width:560px;line-height:1.55;margin:0}.radar-header img{width:145px;height:145px;object-fit:contain}.eyebrow{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800}
+.radar-header h1{font-family:var(--font-display);font-size:clamp(30px,5vw,48px);letter-spacing:-.045em;line-height:1.05;margin:10px 0}.radar-header p{font-size:14px;max-width:560px;line-height:1.55;margin:0}.radar-header .radar-map{flex:none;width:145px;height:145px;object-fit:contain}.eyebrow{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800}
 .stats{display:grid;grid-template-columns:1fr 1fr auto;gap:16px;align-items:center;padding:17px 20px;margin:18px 0;border:1px solid var(--line);border-radius:14px;background:var(--paper)}
 .stats>div:first-child,.stats>div:nth-child(2){display:grid;gap:4px}.stats span{font-size:12px;color:var(--muted)}.stats strong{font-size:23px;font-variant-numeric:tabular-nums}.stats-actions,.watch-actions{display:flex;gap:8px;flex-wrap:wrap}
 .primary,.secondary,.delete-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:9px 12px;border-radius:9px;border:1px solid var(--line-strong);background:var(--paper);color:var(--ink)!important;cursor:pointer;text-decoration:none!important;font-size:12px;font-weight:800;transition:background .18s,transform .18s}.primary{background:#d8f49b;color:#203914!important;border-color:#b9d887}.primary:hover{background:#c8e989}.secondary:hover{background:var(--surface)}.primary:active,.secondary:active,.delete-button:active{transform:scale(.98)}button:disabled{opacity:.55;cursor:not-allowed}
@@ -156,6 +157,6 @@ onBeforeUnmount(() => version++)
 .price-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;padding:16px 0;margin:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.price-grid>div{min-width:0;display:grid;align-content:start;gap:5px}.price-grid span,.price-grid small{font-size:11px;color:var(--muted)}.price-grid strong{font-size:clamp(15px,2.3vw,22px);overflow-wrap:anywhere}.price-grid .down{color:#32631d}
 .history-header{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:8px}.history h3{font-size:14px;margin:0}.history-header span,.history-note{font-size:12px;color:var(--muted)}.history-row{display:grid;align-items:center;grid-template-columns:105px 1fr minmax(90px,auto);gap:10px;padding:5px 0;font-size:12px}.history-row time{color:var(--muted)}.history-row strong{text-align:right}.bar-track{height:7px;background:#f0f2ea;border-radius:6px;overflow:hidden}.bar-track span{display:block;height:100%;background:#a6ca75;border-radius:6px}
 .watch-card footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:14px;margin-top:14px;border-top:1px solid var(--line)}.watch-card footer small{display:block;color:var(--muted);font-size:11px;line-height:1.45}.delete-button{color:#954535!important;border-color:transparent;min-height:36px}.delete-button:hover{background:#fae9e4}.fineprint{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--muted);line-height:1.5;margin-top:16px}.fineprint svg{flex-shrink:0}.message{color:var(--danger);font-size:13px}
-@media(max-width:680px){.radar-header{padding:20px;gap:8px}.radar-header img{width:76px;height:76px}.stats{grid-template-columns:1fr 1fr;padding:14px}.stats-actions{grid-column:1/-1}.stats-actions>*{flex:1}.watch-card,.alert-panel{padding:14px}.watch-head{flex-wrap:wrap}.watch-title{flex:1}.status{margin-left:0}.photo{width:66px;height:66px}.price-grid{grid-template-columns:1fr 1fr}.price-grid>div:last-child{grid-column:1/-1}.watch-card footer,.history-header{align-items:flex-start;flex-direction:column}.history-row{grid-template-columns:90px 1fr minmax(72px,auto);gap:6px;font-size:11px}.alert-panel header{align-items:flex-start;flex-direction:column}.alert-date{min-width:62px}}
+@media(max-width:680px){.radar-header{padding:20px;gap:8px}.radar-header .radar-map{width:76px;height:76px}.stats{grid-template-columns:1fr 1fr;padding:14px}.stats-actions{grid-column:1/-1}.stats-actions>*{flex:1}.watch-card,.alert-panel{padding:14px}.watch-head{flex-wrap:wrap}.watch-title{flex:1}.status{margin-left:0}.photo{width:66px;height:66px}.price-grid{grid-template-columns:1fr 1fr}.price-grid>div:last-child{grid-column:1/-1}.watch-card footer,.history-header{align-items:flex-start;flex-direction:column}.history-row{grid-template-columns:90px 1fr minmax(72px,auto);gap:6px;font-size:11px}.alert-panel header{align-items:flex-start;flex-direction:column}.alert-date{min-width:62px}}
 @media(prefers-reduced-motion:reduce){.primary,.secondary,.delete-button{transition:none;transform:none!important}}
 </style>

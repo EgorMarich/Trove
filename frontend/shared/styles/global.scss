@@ -49,3 +49,30 @@ button,a{touch-action:manipulation}
 .interactive-press:active{transform:scale(.98)}
 @keyframes trove-pop{0%{transform:scale(.82)}65%{transform:scale(1.16)}100%{transform:scale(1)}}
 @keyframes trove-fade-up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+
+
+/* Shared by the personal area, tour itinerary and checkout. */
+:root {
+  --journey-forest: #152a11;
+  --journey-lime: #d8f49b;
+  --journey-paper: #f6f7f1;
+  --journey-shadow: 0 2px 4px #152a1105, 0 12px 28px #152a1106;
+  --journey-settle: cubic-bezier(.22,1,.36,1);
+}
+.journey-ui { min-width: 0; overflow-wrap: anywhere; }
+.journey-ui :is(button,a,summary):focus-visible { outline:3px solid #ec704b; outline-offset:3px }
+.journey-ui :is(h1,h2,h3) { font-family:var(--font-display); letter-spacing:-.04em; line-height:1.12; text-wrap:balance }
+.journey-ui .journey-action {
+  display:inline-flex; justify-content:center; align-items:center; gap:10px;
+  min-height:46px; padding:10px 18px; border:0; border-radius:12px;
+  background:var(--journey-forest); color:white; text-decoration:none;
+  font-size:14px; font-weight:750; line-height:1.35; cursor:pointer;
+}
+.journey-ui .journey-action.light { background:var(--journey-lime); color:var(--journey-forest) }
+.journey-ui .journey-action:disabled { opacity:.62; cursor:wait }
+@media (prefers-reduced-motion:no-preference) {
+  .journey-ui .journey-action svg { transition:transform .32s var(--journey-settle) }
+  .journey-ui .journey-action:hover svg { transform:translateX(3px) }
+  .journey-ui .journey-action:active:not(:disabled) { transform:scale(.97) }
+  .journey-enter { animation:trove-fade-up .45s var(--journey-settle) both }
+}
