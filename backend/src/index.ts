@@ -1,3 +1,5 @@
+import { requestConfirmation, applyMailLink } from './modules/communications/mail'
+import { choices } from './modules/communications/choices'
 import { publicContactDeliveryAvailable, registrationResponse } from './modules/auth/public-policy'
 import { rateLimitIdentity } from './modules/security/client-ip'
 import { commerceMode, parseClick } from './modules/commerce/model'
@@ -366,7 +368,7 @@ api.post('/auth/register', async (c) => {
   const limited=await tooMany(c,'register',5,15*60*1000); if(limited)return limited
   const body=await c.req.json().catch(()=>null) as Record<string,unknown>|null
   if(!body || typeof body.firstName!=='string' || typeof body.password!=='string' || body.password.length<8 || (typeof body.email!=='string' && typeof body.phone!=='string')) return c.json({error:'INVALID_INPUT'},400)
-  try { const result=await register({ firstName:body.firstName, email:typeof body.email==='string'?body.email:undefined, phone:typeof body.phone==='string'?body.phone:undefined, password:body.password, marketingEmailConsent:body.marketingEmailConsent===true, marketingSmsConsent:body.marketingSmsConsent===true }); audit({type:'REGISTERED',userId:result.user.id,ip:requestIp(c)}); return c.json(registrationResponse(result),201) } catch(error) { const code=error instanceof Error?error.message:'REGISTER_FAILED'; if(code==='CONTACT_ALREADY_EXISTS')return c.json({error:code},409); return c.json({error:code},400) }
+  try { const result=await register({ firstName:body.firstName, email:typeof body.email==='string'?body.email:undefined, phone:typeof body.phone==='string'?body.phone:undefined, password:body.password, marketingEmailConsent:false, marketingSmsConsent:body.marketingSmsConsent===true }); audit({type:'REGISTERED',userId:result.user.id,ip:requestIp(c)}); return c.json(registrationResponse(result),201) } catch(error) { const code=error instanceof Error?error.message:'REGISTER_FAILED'; if(code==='CONTACT_ALREADY_EXISTS')return c.json({error:code},409); return c.json({error:code},400) }
 })
 
 api.post('/auth/verify', async (c) => { const limited=await tooMany(c,'verify',8,15*60*1000); if(limited)return limited; const body=await c.req.json().catch(()=>null) as Record<string,unknown>|null; if(!body||typeof body.code!=='string'||!['EMAIL_VERIFICATION','PHONE_VERIFICATION'].includes(String(body.type)))return c.json({error:'INVALID_INPUT'},400); const user=await verifyContact(body.code,String(body.type) as 'EMAIL_VERIFICATION'|'PHONE_VERIFICATION'); if(!user)return c.json({error:'INVALID_OR_EXPIRED_CODE'},400); audit({type:'CONTACT_VERIFIED',userId:user.id,ip:requestIp(c)}); return c.json({user:publicUser(user)}) })
@@ -426,8 +428,36 @@ api.post('/me/radar/read-all', async c => {
   catch { return c.json({ error: 'RADAR_STORAGE_UNAVAILABLE' }, 503) }
 })
 
+api.post('/me/email-confirmation', async c => {
+  const user = await requireUser(c)
+  if (!user) return c.json({error:'UNAUTHORIZED'},401)
+  const limited = await tooMany(c,'mail-request:'+user.id,5,60*60_000)
+  if (limited) return limited
+  return c.json({status:await requestConfirmation(user.id)})
+})
+
+api.post('/email-action', async c => {
+  const limited = await tooMany(c,'mail-action',30,60_000)
+  if (limited) return limited
+  const body = await c.req.json().catch(()=>null)
+  if ((body?.action !== 'confirm' && body?.action !== 'unsubscribe') ||
+      typeof body.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(body.token)) return c.json({ok:false},400)
+  return c.json({ok:await applyMailLink(body.action,body.token)})
+})
+
+api.on(['GET','PATCH'], '/me/notification-choices', async c => {
+  const user = await requireUser(c)
+  if (!user) return c.json({error:'UNAUTHORIZED'},401)
+  const watch = c.req.query('watch') || ''
+  const write = c.req.method === 'PATCH'
+  const body = write ? await c.req.json().catch(() => null) : undefined
+  const result = await choices(user.id,telegram?.botId,watch,body)
+  if (!result) return c.json({error:'INVALID_OR_STALE_CHOICES'},409)
+  return c.json(write ? {saved:true} : result)
+})
+
 api.get('/me/communications/preferences',async(c)=>{ const user=await requireUser(c); if(!user)return c.json({error:'UNAUTHORIZED'},401); return c.json({item:communicationPreferenceView(user)}) })
-api.patch('/me/communications/preferences',async(c)=>{ const user=await requireUser(c); if(!user)return c.json({error:'UNAUTHORIZED'},401); const body=await c.req.json().catch(()=>null) as Record<string,unknown>|null; if(!body)return c.json({error:'INVALID_INPUT'},400); const keys=['emailMarketing','smsMarketing','pushMarketing','emailTransactional','smsTransactional','pushTransactional'] as const; const patch: Record<string,boolean>={}; for(const key of keys){if(body[key]!==undefined){if(typeof body[key]!=='boolean')return c.json({error:'INVALID_INPUT'},400); patch[key]=body[key]}} const prefs=communicationStore.updatePreferences(user.id,patch); if(body.emailMarketing!==undefined){user.marketingEmailConsent=Boolean(body.emailMarketing); user.marketingConsentAt=new Date().toISOString(); await authRepository.updateUser(user)} if(body.smsMarketing!==undefined){user.marketingSmsConsent=Boolean(body.smsMarketing); user.marketingConsentAt=new Date().toISOString(); await authRepository.updateUser(user)} return c.json({item:prefs}) })
+api.patch('/me/communications/preferences',async(c)=>{ const user=await requireUser(c); if(!user)return c.json({error:'UNAUTHORIZED'},401); const body=await c.req.json().catch(()=>null) as Record<string,unknown>|null; if(!body)return c.json({error:'INVALID_INPUT'},400); if(body.emailMarketing!==undefined)return c.json({error:'USE_NOTIFICATION_CHOICES'},400); const keys=['smsMarketing','pushMarketing','emailTransactional','smsTransactional','pushTransactional'] as const; const patch: Record<string,boolean>={}; for(const key of keys){if(body[key]!==undefined){if(typeof body[key]!=='boolean')return c.json({error:'INVALID_INPUT'},400); patch[key]=body[key]}} const prefs=communicationStore.updatePreferences(user.id,patch); if(body.smsMarketing!==undefined){user.marketingSmsConsent=Boolean(body.smsMarketing); user.marketingConsentAt=new Date().toISOString(); await authRepository.updateUser(user)} return c.json({item:prefs}) })
 api.get('/me/notifications',async(c)=>{ const user=await requireUser(c); if(!user)return c.json({error:'UNAUTHORIZED'},401); return c.json({items:communicationStore.listNotifications(user.id)}) })
 api.post('/me/notifications/:id/read',async(c)=>{ const user=await requireUser(c); if(!user)return c.json({error:'UNAUTHORIZED'},401); const item=communicationStore.markRead(user.id,c.req.param('id')); if(!item)return c.json({error:'NOT_FOUND'},404); return c.json({item}) })
 api.post('/me/notifications/read-all',async(c)=>{ const user=await requireUser(c); if(!user)return c.json({error:'UNAUTHORIZED'},401); return c.json({items:communicationStore.markAllRead(user.id)}) })
@@ -503,3 +533,4 @@ api.post('/auth/reset-password',async(c)=>{const limited=await tooMany(c,'reset-
 
 export type AppType = typeof app
 export default app
+

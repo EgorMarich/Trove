@@ -10,7 +10,7 @@
       <main>
         <section class="card">
           <div class="section-head"><div><div class="title-icon coral"><Megaphone :size="17" /></div><h2>Маркетинговые сообщения</h2><p>Акции, персональные предложения, снижение цен и полезные напоминания. Их можно отключить в любой момент.</p></div><span class="badge">По согласию</span></div>
-          <Toggle v-model="communications.preferences.emailMarketing" title="Email" description="Промо и персональные предложения на почту" />
+          <NotificationChoices source="account" />
           <Toggle v-model="communications.preferences.smsMarketing" title="SMS" description="Короткие предложения и важные маркетинговые напоминания" />
           <Toggle v-model="communications.preferences.pushMarketing" title="Push" description="Уведомления в приложении и браузере" />
         </section>
@@ -34,11 +34,15 @@
   </div>
 </template>
 <script setup lang="ts">
+import NotificationChoices from '../../../features/radar/ui/NotificationChoices.vue'
+import { useAuth } from '../../../composables/useAuth'
+import { useCommunications } from '../../../composables/useCommunications'
+import { proxyRefs } from 'vue' 
 import { ArrowLeft, Bell, CheckCircle2, Megaphone } from '@lucide/vue'
 import Toggle from '../../../components/communications/Toggle.vue'
-const auth=useAuth(); const communications=useCommunications()
+const auth=useAuth(); const communications=proxyRefs(useCommunications())
 onMounted(async()=>{await auth.load();if(!auth.user.value){await navigateTo({path:'/auth/login',query:{redirect:'/account/communications'}});return}await communications.load()})
-const save=async()=>{if(!communications.preferences.value)return;const p=communications.preferences.value;await communications.updatePreferences({emailMarketing:p.emailMarketing,smsMarketing:p.smsMarketing,pushMarketing:p.pushMarketing,emailTransactional:p.emailTransactional,smsTransactional:p.smsTransactional,pushTransactional:p.pushTransactional})}
+const save=async()=>{if(!communications.preferences)return;const p=communications.preferences;await communications.updatePreferences({smsMarketing:p.smsMarketing,pushMarketing:p.pushMarketing,emailTransactional:p.emailTransactional,smsTransactional:p.smsTransactional,pushTransactional:p.pushTransactional})}
 const channelLabel=(channel:string)=>channel==='email'?'Email':channel==='sms'?'SMS':'Push'
 const formatDate=(value:string)=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(value))
 </script>
