@@ -1,3 +1,4 @@
+import { enqueueRadar } from '../telegram/radar-alerts'
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { query, withTransaction } from '../../infrastructure/database/client'
@@ -109,8 +110,9 @@ async function recordPrice(client: PoolClient, row: WatchRow, amount: number, at
     return
   }
   if (plan.changed) {
-    await client.query('INSERT INTO radar_price_points(watch_id,amount,observed_at,alert_from) VALUES($1,$2,$3,$4) ON CONFLICT(watch_id,observed_at) DO NOTHING',
+    const point = await client.query('INSERT INTO radar_price_points(watch_id,amount,observed_at,alert_from) VALUES($1,$2,$3,$4) ON CONFLICT(watch_id,observed_at) DO NOTHING RETURNING id',
       [row.id, amount, at, plan.alert ? anchor : null])
+    if (plan.alert && point.rowCount) await enqueueRadar(client,point.rows[0].id)
     // Retain the latest 100 changed observations. Initial price is stored on the watch.
     await client.query(`DELETE FROM radar_price_points WHERE watch_id=$1 AND id IN (
       SELECT id FROM radar_price_points WHERE watch_id=$1 ORDER BY observed_at DESC,id DESC OFFSET 100

@@ -1,3 +1,4 @@
+import { radarEnabled } from './radar-alerts'
 import type { PoolClient } from 'pg'
 import { query, withTransaction } from '../../infrastructure/database/client'
 import { randomToken, hashToken, verifyPassword } from '../security/crypto'
@@ -121,10 +122,15 @@ export async function processUpdate(config: TelegramConfig, body: unknown) {
           WHERE i.bot_id=$1 AND i.telegram_user_id=$2 AND n.purpose='priceTelegram'
           ORDER BY n.scope,n.id DESC
         ) latest WHERE granted`,[config.botId,update.chatId])
+      await db.query(`UPDATE telegram_radar_queue q SET state='cancelled'
+        FROM notification_choices g WHERE q.grant_id=g.id AND q.state='pending'
+        AND q.bot_id=$1 AND g.destination=$1||':'||$2`,[config.botId,update.chatId])
       message = 'Персональные уведомления выключены. Вы по-прежнему можете открывать Trove и пользоваться командами бота.'
       showApp = false
     } else if (update.command === 'settings') {
-      message = 'Настройки уведомлений для каждого тура доступны в Радаре. Доставка пока не запущена. /stop — отключить уведомления.'
+      message = radarEnabled()
+        ? 'Выберите тур в Радаре → Настроить уведомления → Telegram. /stop отключит оповещения по всем турам.'
+        : 'Настройки доступны в Радаре. Доставка пока не запущена. /stop — отключить уведомления.'
     } else if (update.command === 'help') {
       message = '/start — открыть Trove\n/settings — уведомления\n/stop — отключить уведомления'
     } else if (update.payload.startsWith('link_')) {

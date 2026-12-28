@@ -129,6 +129,40 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
       changes:{priceEmail:true,priceTelegram:true}})).status,200)
     assert.equal((await account(watchUrl)).body.selected.priceTelegram,true)
     assert.equal((await read()).selected.advertising,false)
+    process.env.TELEGRAM_RADAR_ENABLED='true'
+    const { recordObserved } = await import('../modules/radar/repository')
+    const { sendRadar } = await import('../modules/telegram/radar-alerts')
+    const { telegramConfig } = await import('../modules/telegram/config')
+    const config = telegramConfig()!
+    const observed = (amount:number, offset:number) => recordObserved([{
+      amount, fingerprint:watchId, observedAt:new Date(Date.now()+offset*1000).toISOString(),
+      providerId:'sletat',offerId:'fixture',mode:'observed',currency:'RUB',basis:'full',
+      snapshot:{hotel:'Example',destination:'Antalya',city:'',departureDate:'',duration:7,departure:'',adults:2,children:0,meal:'',room:''},
+    }])
+    const sent: any[] = []
+    const flush = () => sendRadar(config,async (_,method,body)=>{
+      assert.equal(method,'sendMessage')
+      sent.push(body)
+      return {ok:true,result:{message_id:123}}
+    })
+    await observed(98,1)
+    await flush()
+    assert.equal(sent.length,0)
+    await observed(90,2)
+    await observed(90,3)
+    await Promise.all([flush(),flush()])
+    assert.equal(sent.length,1)
+    assert.equal(sent[0].chat_id,String(tgId))
+    assert.match(sent[0].text,/100.*→.*90/)
+    assert.equal(sent[0].reply_markup.inline_keyboard[0][0].web_app.url,origin+'/telegram/tours/fixture')
+    await observed(80,4)
+    await observed(85,5)
+    await flush()
+    assert.equal(sent.length,1)
+    await observed(70,6)
+    await sendRadar(config,async ()=>({ok:false,status:429,retryAfter:30}))
+    const pending = async () => (await query("SELECT attempts FROM telegram_radar_queue WHERE bot_id=$1 AND state='pending'",[botId])).rows
+    assert.deepEqual(await pending(),[{attempts:1}])
     const proof = initData(tgId)
     assert.equal((await auth(guest,proof)).body.user.id,user.id)
     assert.equal((await guest('/api/auth/me')).body.user.id,user.id)
@@ -143,6 +177,9 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
     assert.equal((await deliver(update(2,'/stop'))).status,200)
     const contact = (await query('SELECT reachable,notifications_paused FROM telegram_contacts WHERE bot_id=$1 AND telegram_user_id=$2',[botId,String(tgId)])).rows[0]
     assert.equal(contact.notifications_paused,true)
+    assert.deepEqual(await pending(),[])
+    await flush()
+    assert.equal(sent.length,1)
     const latest = (await query(`SELECT DISTINCT ON (purpose) purpose,granted FROM notification_choices
       WHERE user_id=$1 AND scope=$2 ORDER BY purpose,id DESC`,[user.id,watchId])).rows
     assert.deepEqual(latest.map(r=>[r.purpose,r.granted]),[['priceEmail',true],['priceTelegram',false]])
