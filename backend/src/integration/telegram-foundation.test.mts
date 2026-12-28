@@ -53,6 +53,24 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
     assert.equal((await guest('/api/telegram/status')).body.enabled,true)
     assert.equal((await auth(guest,initData(tgId))).body.error,'ACCOUNT_NOT_LINKED')
     assert.equal((await account('/api/auth/login','POST',{identifier:user.email,password:'fixture-password'})).status,200)
+    const endpoint = '/api/me/notification-choices'
+    assert.equal((await guest(endpoint)).status,401)
+    assert.equal((await account(endpoint+'?watch=unknown')).status,409)
+    await query('UPDATE users SET email_verified_at=now() WHERE id=$1',[user.id])
+    const read = async () => (await account(endpoint)).body
+    const initial = await read()
+    assert.equal(initial.selected.advertising,false)
+    const choice = (revision:string,changes:Record<string,boolean>) =>
+      account(endpoint,'PATCH',{version:initial.version,revision,source:'account',changes})
+    assert.equal((await choice(initial.revision,{advertising:true})).status,409)
+    const yes = {advertising:true,processing:true}
+    assert.equal((await choice(initial.revision,yes)).status,200)
+    const activeChoices = await read()
+    assert.equal(activeChoices.selected.advertising,true)
+    assert.equal((await choice(activeChoices.revision,{advertising:false,processing:false})).status,200)
+    assert.equal((await choice(initial.revision,yes)).status,409)
+    assert.equal((await read()).selected.advertising,false)
+    assert.equal((await query('SELECT id FROM notification_choices WHERE user_id=$1',[user.id])).rowCount,4)
     assert.equal((await account('/api/auth/telegram/link/start','POST',{password:'incorrect'})).status,401)
     const generated = await account('/api/auth/telegram/link/start','POST',{password:'fixture-password'})
     assert.equal(generated.status,200)

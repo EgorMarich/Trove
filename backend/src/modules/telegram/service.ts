@@ -114,10 +114,17 @@ export async function processUpdate(config: TelegramConfig, body: unknown) {
     let showApp = true
     if (update.command === 'stop') {
       await db.query('UPDATE telegram_contacts SET notifications_paused=true WHERE bot_id=$1 AND telegram_user_id=$2', [config.botId, update.chatId])
+      await db.query(`INSERT INTO notification_choices(user_id,scope,purpose,granted,destination,source,version,wording)
+        SELECT user_id,scope,purpose,false,destination,'bot-stop',version,wording FROM (
+          SELECT DISTINCT ON (n.scope) n.* FROM notification_choices n
+          JOIN telegram_identities i ON i.user_id=n.user_id
+          WHERE i.bot_id=$1 AND i.telegram_user_id=$2 AND n.purpose='priceTelegram'
+          ORDER BY n.scope,n.id DESC
+        ) latest WHERE granted`,[config.botId,update.chatId])
       message = 'Персональные уведомления выключены. Вы по-прежнему можете открывать Trove и пользоваться командами бота.'
       showApp = false
     } else if (update.command === 'settings') {
-      message = 'Персональные рассылки пока не запущены. /stop — отключить уведомления.'
+      message = 'Настройки уведомлений для каждого тура доступны в Радаре. Доставка пока не запущена. /stop — отключить уведомления.'
     } else if (update.command === 'help') {
       message = '/start — открыть Trove\n/settings — уведомления\n/stop — отключить уведомления'
     } else if (update.payload.startsWith('link_')) {

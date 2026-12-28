@@ -17,10 +17,11 @@
     </template>
     <NuxtLink v-if="watchId" :to="toTravel('/account/radar')" class="watch-button">Открыть Radar <ArrowRight :size="17" /></NuxtLink>
     <p v-if="message" :role="watchId ? 'status' : 'alert'" class="watch-message">{{ message }}</p>
-    <small>Уведомления в разделе Radar, не SMS и не email.</small>
+    <NotificationChoices v-if="watchId" :key="watchId" :watch="watchId" source="tour" /><small v-else>После сохранения можно отдельно выбрать почту и Telegram.</small>
   </section>
 </template>
 <script setup lang="ts">
+import NotificationChoices from './NotificationChoices.vue'
 import { useTravelNavigation } from '@composables/useTravelNavigation'
 import { ref } from 'vue'
 import { Bell, ArrowRight } from '@lucide/vue'
