@@ -51,3 +51,17 @@ test('production preview never bypasses the verified matching account gate', () 
   assert.equal(canRenderMini({...verified,activeUserId:null}),false)
   assert.equal(canRenderMini({...verified,inside:false}),false)
 })
+
+import { shortlist } from '../features/telegram/model/shortlist.ts'
+
+test('shortlist skips expired and hotel-only offers and deduplicates hotels',()=>{
+  const base={hotel:'A',provider:'sletat',price:100,currency:'RUB',rating:4,departureDate:'2030-04-02'}
+  const picks=shortlist([base,{...base,hotel:'B',price:80},{...base,hotel:'C',rating:5},
+    {...base,hotel:'D',inventory:'hotel',price:1},{...base,hotel:'E',departureDate:'2029-01-01',price:2},
+    {...base,hotel:' a ',rating:5}],'2030-04-01')
+  assert.deepEqual(picks.map(x=>x.tour.hotel),['A','B','C'])
+  assert.match(picks[1].reason,/Дешевле/)
+  const mixed=shortlist([base,{...base,hotel:'B',price:1,currency:'EUR'}],'2030-04-01')
+  assert.ok(!mixed.some(x=>x.reason.includes('Дешевле')))
+  assert.deepEqual(shortlist([],'2030-04-01'),[])
+})

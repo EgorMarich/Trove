@@ -1,3 +1,4 @@
+import { savedSearches, saveSearch, removeSearch } from './modules/personalization/searches'
 import { requestConfirmation, applyMailLink } from './modules/communications/mail'
 import { choices } from './modules/communications/choices'
 import { publicContactDeliveryAvailable, registrationResponse } from './modules/auth/public-policy'
@@ -489,7 +490,7 @@ async function requireUser(c: Context) {
 api.get('/me/personalization', async (c) => {
   const user = await requireUser(c)
   if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401)
-  return c.json({ favorites: personalizationStore.getFavorites(user.id), viewed: personalizationStore.getViewed(user.id), savedSearches: personalizationStore.getSavedSearches(user.id), preferences: personalizationStore.getPreferences(user.id) })
+  return c.json({ favorites: personalizationStore.getFavorites(user.id), viewed: personalizationStore.getViewed(user.id), savedSearches: await savedSearches(user.id), preferences: personalizationStore.getPreferences(user.id) })
 })
 
 api.post('/me/favorites/:tourId', async (c) => {
@@ -506,18 +507,26 @@ api.post('/me/viewed/:tourId', async (c) => {
   return c.json({ items: personalizationStore.addViewed(user.id, c.req.param('tourId')) })
 })
 
+api.get('/me/saved-searches', async c => {
+  const user = await requireUser(c)
+  if (!user) return c.json({ error: 'UNAUTHORIZED' },401)
+  c.header('Cache-Control','private, no-store')
+  return c.json({items:await savedSearches(user.id)})
+})
+
 api.post('/me/saved-searches', async (c) => {
   const user = await requireUser(c)
   if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401)
   const body = await c.req.json().catch(() => null) as { name?: unknown; params?: unknown } | null
   if (!body || typeof body.name !== 'string' || !body.name.trim() || !body.params || typeof body.params !== 'object') return c.json({ error: 'INVALID_INPUT' }, 400)
-  return c.json({ item: personalizationStore.createSavedSearch(user.id, body.name, body.params as Record<string, string | number | undefined>) }, 201)
+  if (Array.isArray(body.params) || JSON.stringify(body.params).length>4096 || Object.values(body.params).some(v=>typeof v!=='string' && typeof v!=='number')) return c.json({error:'INVALID_INPUT'},400)
+  return c.json({ item: await saveSearch(user.id, body.name, body.params as Record<string, string | number | undefined>) }, 201)
 })
 
 api.delete('/me/saved-searches/:id', async (c) => {
   const user = await requireUser(c)
   if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401)
-  const deleted = personalizationStore.deleteSavedSearch(user.id, c.req.param('id'))
+  const deleted = await removeSearch(user.id, c.req.param('id'))
   return deleted ? c.json({ ok: true }) : c.json({ error: 'NOT_FOUND' }, 404)
 })
 
