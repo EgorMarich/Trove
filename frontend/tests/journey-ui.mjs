@@ -71,6 +71,8 @@ try {
     await page.locator('.club[aria-expanded=true]').waitFor()
     await page.locator('.identity').click()
     await page.locator('.contacts').waitFor()
+    await page.goto(base+'/account/bookings')
+    await check('trips-'+width,'.trip-bag')
     await page.goto(base+'/tours/fixture')
     const stub=page.locator('.handle')
     await stub.waitFor()
@@ -82,6 +84,11 @@ try {
       const box=await stub.boundingBox()
       await page.mouse.move(box.x+12,box.y+55)
       await page.mouse.down()
+      await page.mouse.move(box.x+29,box.y+55,{steps:5})
+      await page.mouse.up()
+      assert.equal(await stub.getAttribute('aria-expanded'),'false')
+      await page.mouse.move(box.x+12,box.y+55)
+      await page.mouse.down()
       await page.mouse.move(box.x+86,box.y+55,{steps:10})
       await page.mouse.up()
     }
@@ -89,9 +96,11 @@ try {
     await check('flight-open-'+width,'.itinerary')
     await stub.press('Space')
     await page.locator('.handle[aria-expanded=false]').waitFor()
+    await stub.press('Enter')
+    await page.locator('.handle[aria-expanded=true]').waitFor()
     if(width!==320) {
       await page.goto(base+'/booking/fixture')
-      await check('booking-'+width,'.form-area')
+      await check('booking-'+width,'.layout')
       await page.goto(base+'/payment/return/fixture')
       await check('payment-'+width,'.shell')
     }

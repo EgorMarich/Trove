@@ -17,4 +17,3 @@ export const useBookings = () => {
   const reconcilePayment=async(paymentIntentId:string)=>api<{item:any}>(`/api/payments/intents/${paymentIntentId}/reconcile`,{method:'POST'}).then(r=>r.item)
   return {items,loading,load,get,create,preview,confirm,cancel,lifecycle,createPaymentIntent,confirmPayment,reconcilePayment}
 }
-м

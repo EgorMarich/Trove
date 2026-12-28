@@ -1,5 +1,5 @@
 <template>
-  <main class="account journey-ui" lang="ru">
+  <div class="account journey-ui" lang="ru">
     <div v-if="!user" class="waiting" role="status">Открываем личный кабинет…</div>
     <template v-else>
       <aside class="rail">
@@ -118,7 +118,7 @@
         </div>
       </section>
     </template>
-  </main>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -129,6 +129,7 @@ import { useApi } from '../../../composables/useApi'
 import { usePersonalization, type SavedSearch, type UserPreferences } from '../../../composables/usePersonalization'
 import type { LoyaltyProfile, Promotion } from '../../../composables/useLoyalty'
 import type { RadarResponse } from '../../../features/radar/model/radar'
+import { flightDay } from '../../../features/tour-detail/model/boarding'
 import TravelSticker from '../../../shared/ui/motion/TravelSticker.vue'
 
 const auth=useAuth()
@@ -155,7 +156,7 @@ const formatMoney=(value:number)=>new Intl.NumberFormat('ru-RU',{style:'currency
 
 function searchSummary(item:SavedSearch) {
   const {departure,guests,children,dateFrom,dateTo}=item.params
-  const days=[dateFrom,dateTo].filter(Boolean).join(' – ')
+  const days=[dateFrom,dateTo].map(d=>flightDay(String(d||''))).filter(Boolean).join(' – ')
   const count=Number(guests)+Number(children || 0)
   return [departure, days, count>0 ? 'Туристов: '+count : ''].filter(Boolean).join(' · ') || new Date(item.updatedAt).toLocaleDateString('ru-RU')
 }
@@ -215,7 +216,7 @@ onMounted(async()=>{
 .account small { display:block; font-size:13px; font-weight:450; color:var(--ink-2); line-height:1.5 }
 .account svg { flex:none }
 .account a { text-decoration:none }
-.account button:not(.club) { padding:0; background:transparent; color:inherit; border:0 }
+:where(.account) button:where(:not(.club)) { padding:0; background:transparent; color:inherit; border:0 }
 .account button { cursor:pointer }
 .account button:disabled { opacity:.5; cursor:wait }
 .identity,.rail nav>*:not(hr),.intro,.intro a,.search-link,.club-top,.club-footer,.back,.inline,.telegram-link,.radar-label,.confirm,.menu { display:flex; align-items:center; gap:10px }
@@ -251,8 +252,8 @@ onMounted(async()=>{
 .trail { position:absolute; width:55%; right:-4%; height:104%; top:1%; color:#91ab75; z-index:-1 }
 .art { position:absolute; width:39%; max-width:365px; right:3%; top:50%; translate:0 -50%; aspect-ratio:1.2 }
 .art .map,.art .sun { position:absolute; filter:drop-shadow(0 10px 8px #081c1233) }
-.map { width:82%; bottom:-3%; left:4%; transform:rotate(-9deg) }
-.sun { width:42%; top:0; right:0; transform:rotate(12deg) }
+.map { width:78%; bottom:-3%; left:1%; transform:rotate(-9deg) }
+.sun { width:39%; top:2%; right:0; transform:rotate(12deg) }
 .lower { display:grid; grid-template-columns:minmax(0,1fr) minmax(235px,34%); gap:clamp(24px,4vw,48px); margin-top:38px }
 .saved ul { list-style:none; padding:0 }
 .saved li { display:flex; align-items:center; gap:6px; border-bottom:1px solid var(--line-strong); min-height:78px }
@@ -274,7 +275,7 @@ onMounted(async()=>{
 .club-top { justify-content:space-between; font-weight:750; font-size:17px }
 .club strong { font:800 42px/1.15 var(--font-display); letter-spacing:-.06em; margin:24px 0 0 }
 .club>strong,.club>strong+span { max-width:61%; z-index:1 }
-.passport { position:absolute; right:1%; width:39%; top:24%; transform:rotate(10deg) }
+.passport { position:absolute; right:3%; width:35%; top:24%; transform:rotate(10deg) }
 .club-footer { justify-content:space-between; margin-top:20px; border-top:1px solid #152a1138; padding-top:14px; font-weight:720 }
 .club-top svg,.passport { transition:transform .45s var(--journey-settle) }
 .club[aria-expanded=true] .club-top svg,.menu[aria-expanded=true] svg { transform:rotate(180deg) }
