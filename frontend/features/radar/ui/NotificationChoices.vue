@@ -15,7 +15,7 @@
         <small>Чтобы отписаться, снимите галочку и сохраните выбор. Радар продолжит работать.</small>
       </template>
       <small v-if="!state.available.email">Для подписки подтвердите почту в профиле.</small>
-      <small>Уведомления о цене пока доступны только в Радаре.</small>
+      <small v-if="watch">{{ state.radarDelivery ? 'Можно получать сообщения о снижении цены в Telegram. Доставка на почту пока отключена.' : 'Уведомления о цене пока доступны только в Радаре.' }}</small>
       <button type="button" :disabled="!dirty || (draft.advertising && !draft.processing)" @click="save">Сохранить выбор</button>
       <template v-if="source !== 'radar' && state.selected.advertising && draft.advertising">
         <small v-if="state.confirmed">Почта для подборок подтверждена.</small>
@@ -37,7 +37,7 @@ const props = defineProps<{watch?:string; source:'tour'|'account'|'radar'}>()
 const api = useApi()
 const draft = ref({ priceEmail:false, priceTelegram:false, advertising:false, processing:false })
 type Values = typeof draft.value
-type State = { confirmed:boolean; mail:string; selected:Values; available:{email:boolean;telegram:boolean}; wording:Record<keyof Values,string>; version:string; revision:string }
+type State = { radarDelivery:boolean; confirmed:boolean; mail:string; selected:Values; available:{email:boolean;telegram:boolean}; wording:Record<keyof Values,string>; version:string; revision:string }
 const state = ref<State>()
 const busy = ref(false)
 const failed = ref(false)

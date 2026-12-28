@@ -1,3 +1,4 @@
+import { sendRadar } from './radar-alerts'
 import { query, withTransaction } from '../../infrastructure/database/client'
 import { logger } from '../../infrastructure/observability/logger'
 import { telegramConfig } from './config'
@@ -25,7 +26,7 @@ export function startTelegramWorker() {
       ) UPDATE telegram_outbox o SET state='sending',lease_until=now()+interval '60 seconds',attempts=attempts+1
         FROM pick WHERE o.bot_id=pick.bot_id AND o.update_id=pick.update_id RETURNING o.*`, [config.botId])).rows[0]
     })
-    if (!item) return
+    if (!item) return sendRadar(config)
     const result = await botRequest(config, 'sendMessage', {
       chat_id: item.chat_id, text: item.text,
       ...(item.show_app ? { reply_markup: { inline_keyboard: [[{ text: 'Открыть Trove', web_app: { url: config.miniAppUrl } }]] } } : {}),

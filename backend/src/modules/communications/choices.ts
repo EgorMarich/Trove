@@ -1,3 +1,4 @@
+import { radarEnabled } from '../telegram/radar-alerts'
 import { withTransaction } from '../../infrastructure/database/client'
 
 import { version, mailMode } from './mail'
@@ -30,7 +31,7 @@ export function choices(userId: string, bot: string | undefined, watch: string, 
     const ad = rows.find(r=>r.purpose==='advertising')
     const confirmed = Boolean(selected.advertising && selected.processing && (await db.query(
       'SELECT 1 FROM email_confirmations WHERE user_id=$1 AND grant_id=$2 AND confirmed_at IS NOT NULL',[userId,ad?.id])).rowCount)
-    const view = { version, revision, wording, selected, available, confirmed, mail:mailMode() }
+    const view = { radarDelivery: radarEnabled(), version, revision, wording, selected, available, confirmed, mail:mailMode() }
     if (input === undefined) return view
     if (!input || typeof input !== 'object') return null
     const { changes, source, version: supplied, revision: seen } = input as Record<string,unknown>
@@ -49,6 +50,11 @@ export function choices(userId: string, bot: string | undefined, watch: string, 
       if (grant === undefined || grant === selected[k]) continue
       await db.query(`INSERT INTO notification_choices(user_id,scope,purpose,granted,destination,source,version,wording)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[userId,scope(k),k,grant,destination(k) || '',source,version,wording[k]])
+      if (k === 'priceTelegram' && !grant) {
+        await db.query(`UPDATE telegram_radar_queue q SET state='cancelled'
+          FROM notification_choices g WHERE q.grant_id=g.id AND q.state='pending'
+          AND g.user_id=$1 AND g.scope=$2`,[userId,watch])
+      }
       if (k === 'priceTelegram' && grant) await db.query('UPDATE telegram_contacts SET notifications_paused=false WHERE bot_id=$1 AND telegram_user_id=$2',[bot,contact.telegram_user_id])
       if (k === 'advertising') {
         await db.query('UPDATE users SET marketing_email_consent=false,marketing_consent_at=now() WHERE id=$1',[userId])
