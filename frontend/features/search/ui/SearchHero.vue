@@ -2,21 +2,21 @@
   <section class="hero" :class="{ 'hero--mini': mini }">
     <div class="hero-inner trove-container">
       <div v-if="!mini" class="hero-copy">
-        <h1>Хорошая поездка<br /><em>начинается с поиска.</em></h1>
-        <p>Сравнивайте туры из разных источников, выбирайте отель, даты и условия поездки.</p>
+        <h1>Куда <em>летим?</em></h1>
+        <p>Пакетные туры с перелётом и проживанием</p>
       </div>
       <div v-if="!mini" class="hero-gallery" aria-hidden="true">
         <div class="gallery-main">
-          <img v-if="!mainImageFailed" src="https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1400&q=88" alt="" fetchpriority="high" @error="mainImageFailed = true" />
+          <img ref="mainImage" v-if="!mainImageFailed" src="https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1400&q=88" alt="" fetchpriority="high" @error="mainImageFailed = true" />
           <img v-else class="gallery-fallback" src="/images/bagage.png" alt="" />
         </div>
-        <div v-if="!sideImageFailed" class="gallery-side"><img src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=700&q=88" alt="" loading="lazy" @error="sideImageFailed = true" /></div>
-        <img class="hero-sticker hero-sticker--sun" src="/images/sun.png" alt="" />
-        <img class="hero-sticker hero-sticker--glasses" src="/images/sunglasses.png" alt="" />
+        <div v-if="!sideImageFailed" class="gallery-side"><img ref="sideImage" src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=700&q=88" alt="" loading="lazy" @error="sideImageFailed = true" /></div>
+        <TravelSticker name="sun" class="hero-sticker hero-sticker--sun" />
+        <TravelSticker name="sunglasses" class="hero-sticker hero-sticker--glasses" />
       </div>
 
       <form class="search-shell" aria-label="Поиск туров" @submit.prevent="submit">
-        <div class="search-head">
+        <div v-if="mini" class="search-head">
           <h2>Найти тур</h2>
           <span>Перелёт и проживание</span>
         </div>
@@ -41,12 +41,12 @@
             />
           </div>
           <div class="search-field date-field">
-            <DateRangePicker v-model="dateRange" mode="range" />
+            <DateRangePicker v-model="dateRange" mode="range" placeholder="Выберите даты" />
           </div>
           <div class="search-field guests">
             <GuestPicker v-model:adults="form.adults" v-model:children="form.children" />
           </div>
-          <button class="search-submit" type="submit">
+          <button class="search-submit travel-press" type="submit">
             <Search :size="20" />
             <span>Найти тур</span>
           </button>
@@ -56,7 +56,7 @@
           Не удалось загрузить страны. <button type="button" @click="loadCountriesList">Повторить</button>
         </p>
         <div class="quick-row">
-          <span>Популярно сейчас</span>
+          <span>Быстрый поиск</span>
           <div>
             <button v-for="item in quick" :key="item.id" type="button" @click="quickSearch(item.id)">
               {{ item.flag }} {{ item.name }}
@@ -70,6 +70,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import TravelSticker from '../../../shared/ui/motion/TravelSticker.vue'
 import { Plane, Search } from '@lucide/vue'
 import GuestPicker from '../../../shared/ui/guests/GuestPicker.vue'
 import CountrySelect from '../../../shared/ui/select/CountrySelect.vue'
@@ -99,6 +100,8 @@ const selectedCountryIds = ref<number[]>(initial.countryIds)
 const validation = ref('')
 const departureInput = ref<HTMLInputElement | null>(null)
 const countryField = ref<HTMLElement | null>(null)
+const mainImage = ref<HTMLImageElement | null>(null)
+const sideImage = ref<HTMLImageElement | null>(null)
 const mainImageFailed = ref(false)
 const sideImageFailed = ref(false)
 
@@ -165,14 +168,19 @@ const quickSearch = (id: number) => {
   submit()
 }
 
-onMounted(loadCountriesList)
+onMounted(() => {
+  // SSR images can fail before Vue attaches error handlers.
+  if (mainImage.value?.complete && !mainImage.value.naturalWidth) mainImageFailed.value = true
+  if (sideImage.value?.complete && !sideImage.value.naturalWidth) sideImageFailed.value = true
+  void loadCountriesList()
+})
 </script>
 
 <style scoped lang="scss">
 .hero {
-  --hero-forest: #152a11;
-  --hero-accent: #d8f49b;
-  --hero-canvas: #f6f7f1;
+  --hero-forest: var(--journey-forest);
+  --hero-accent: var(--journey-lime);
+  --hero-canvas: var(--journey-paper);
   background: var(--hero-forest);
   color: #fff;
 }
@@ -183,7 +191,7 @@ onMounted(loadCountriesList)
   grid-template-areas: 'copy gallery' 'search search';
   align-items: center;
   gap: 24px 52px;
-  padding: 46px 0 32px;
+  padding: 38px 0 32px;
 }
 .hero-copy { grid-area: copy; }
 h1 {
@@ -195,16 +203,16 @@ h1 {
 h1 em { font-style: normal; color: var(--hero-accent); }
 .hero-copy > p { max-width: 560px; margin: 0; color: #d9e5d0; font-size: 17px; line-height: 1.6; }
 
-.hero-gallery { grid-area: gallery; position: relative; height: 290px; isolation: isolate; }
+.hero-gallery { grid-area: gallery; position: relative; height: 224px; isolation: isolate; }
 .gallery-main,.gallery-side { position: absolute; overflow: hidden; }
-.gallery-main { inset: 0 55px 20px 0; border-radius: 20px; background: #32482b; display:grid; place-items:center; }
+.gallery-main { inset: 0 55px 20px 0; border-radius: 20px; background: #32482b; display:grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items:center; }
 .gallery-side { right: 0; bottom: 0; width: 38%; height: 44%; border: 6px solid var(--hero-forest); border-radius: 16px; }
 .gallery-main img,.gallery-side img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .gallery-main .gallery-fallback { width: 70%; height: 70%; object-fit: contain; background: transparent; }
-.hero-sticker { position: absolute; z-index: 2; height: auto; object-fit: contain; pointer-events: none; background: transparent; filter: drop-shadow(0 8px 12px rgba(0,0,0,.17)); }
-.hero-sticker--sun { width: 100px; right: 0; top: -18px; animation: sticker-float 6s ease-in-out infinite; }
-.hero-sticker--glasses { width: 108px; left: -24px; bottom: 0; transform: rotate(-13deg); animation: sticker-float 7s ease-in-out -1.5s infinite; }
-@keyframes sticker-float { 0%,100% { translate: 0 0; } 50% { translate: 0 -7px; } }
+.hero-sticker { position: absolute; z-index: 2; height: auto; object-fit: contain; background: transparent; }
+.hero-sticker--sun { width: 100px; right: 0; top: -18px;  }
+.hero-sticker--glasses { width: 108px; left: -24px; bottom: 0; transform: rotate(-13deg);  }
+
 
 .search-shell {
   grid-area: search;
@@ -294,5 +302,18 @@ h1 em { font-style: normal; color: var(--hero-accent); }
 @media(max-width:720px){.hero--mini .date-field :deep(.calendar-popover){inset:0;width:100%;padding-top:calc(18px + var(--tg-top,0px));padding-bottom:calc(18px + var(--tg-bottom,0px))}}
 .hero--mini .guests :deep(.popover){right:0;width:min(360px,100%)}
 .hero--mini .search-submit{min-height:52px;font-weight:800}
+.hero:not(.hero--mini) .quick-row button { border:0; background:none; padding:0 6px; min-height:36px; font-size:13px; text-decoration:underline; text-decoration-color:#bcc9b4; text-underline-offset:4px }
+.hero:not(.hero--mini) .quick-row button:hover { text-decoration-color:currentColor }
+@media(max-width:800px) {
+  .hero:not(.hero--mini) .hero-inner { grid-template-columns:minmax(0,1fr); grid-template-areas:'copy' 'search'; gap:18px }
+  .hero-gallery { grid-area:copy; width:66px; height:66px; align-self:start }
+  .gallery-main,.gallery-side,.hero-sticker--glasses { display:none }
+  .hero-sticker--sun { width:100%; top:-6px }
+  .hero-copy { padding-right:68px }
+  .hero-copy h1 { font-size:clamp(30px,8vw,42px); margin-bottom:8px }
+  .hero-copy>p { font-size:14px; line-height:1.4 }
+  .hero:not(.hero--mini) .quick-row { padding-top:6px }
+  .hero:not(.hero--mini) .quick-row>span { display:none }
+  .hero:not(.hero--mini) .quick-row>div { justify-content:space-around; width:100%; gap:0 }
+}
 </style>
-
