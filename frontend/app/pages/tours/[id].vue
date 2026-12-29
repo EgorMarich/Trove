@@ -510,7 +510,7 @@ iframe { display:block; height:clamp(240px,42vh,380px) }
   .amenities li:nth-child(n+7),.room-row:nth-of-type(n+4),iframe { animation:trove-fade-up .35s var(--journey-settle) both }
 }
 @media(max-width:900px) {
-  .page { width:calc(100% - 32px); padding:6px 0 calc(94px + env(safe-area-inset-bottom)) }
+  .page { width:100%; padding:6px 16px calc(94px + env(safe-area-inset-bottom)) }
   .detail-layout { grid-template-columns:minmax(0,1fr); gap:4px; margin-top:12px }
   .section-nav { gap:24px }
   .detail-main>section { padding:26px 0 }
