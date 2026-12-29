@@ -232,12 +232,13 @@ const day = computed(() => flightDay(tour.value?.departureDate) || tour.value?.d
 const nights = computed(() => nightsLabel(tour.value?.duration))
 const room = computed(() => roomTitle(tour.value?.room, providerId.value))
 const meal = computed(() => mealName(tour.value?.meal))
-const guests = computed(() => guestLabel(tour.value?.adults, tour.value?.children))
+const guests = computed(() => guestLabel(tour.value?.adults, tour.value?.children, 'long'))
 const services = computed(() => distinctLabels(tour.value?.services))
 const flags = computed(() => {
   const item = tour.value
   const badge = item?.badge && badgeLabel[item.badge]
-  const hidden = item?.flight?.direct || transport.value === false ? ['Прямой перелёт'] : []
+  const hidden = transport.value === false ? ['Прямой перелёт', 'Регулярный рейс', 'Чартер', 'Автобус', 'Ж/д']
+    : item?.flight?.direct ? ['Прямой перелёт'] : []
   return distinctLabels([...(item?.tourFlags ?? []), badge], hidden)
 })
 const tags = computed(() => distinctLabels(tour.value?.tags, [meal.value, ...flags.value]))
@@ -270,7 +271,7 @@ const sections = computed(() => {
     ...(flightVisible.value ? [{ id:'tour-route', label:'Перелёт' }] : []),
     ...(hasHotel.value ? [{ id:'tour-hotel', label:'Отель' }] : []),
     ...(hasRooms.value ? [{ id:'tour-rooms', label:'Номера' }] : []),
-    ...(map.value || item.phone ? [{ id:'tour-location', label:map.value ? 'На карте' : 'Контакты' }] : []),
+    ...(map.value || item.phone ? [{ id:'tour-location', label:map.value ? 'Карта' : 'Контакты' }] : []),
   ]
 })
 
@@ -525,7 +526,9 @@ iframe { display:block; height:clamp(240px,42vh,380px) }
   .favorite { min-width:44px; justify-content:center }
   .favorite span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; white-space:nowrap }
   .meta { gap:6px 13px; font-size:13px; margin-top:10px }
-  .section-nav a { font-size:13px; padding:14px 0 }
+  .section-nav { gap:clamp(12px,4vw,24px); justify-content:space-between }
+  .section-nav a { font-size:clamp(12px,3.55vw,13px); padding:14px 0 }
+  .section-nav:not(:has(> a:nth-child(5))) { justify-content:flex-start; gap:20px }
   .facts { gap:18px; font-size:15px }
   .facts>div { grid-template-columns:1fr; gap:2px; position:relative; padding-left:34px }
   .facts dt { font-size:13px }

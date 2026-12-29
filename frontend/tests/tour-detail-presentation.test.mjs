@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { coordinatesValid, mealName, offerPrice, priceDate, tourPhotos, webUrl } from '../features/tour-detail/model/presentation.ts'
+import { coordinatesValid, distinctLabels, guestLabel, mapLinks, mealName, nightsLabel, offerPrice, priceDate, roomTitle, showFlight, tourPhotos, webUrl } from '../features/tour-detail/model/presentation.ts'
 
 test('gallery accepts the legacy single image and drops duplicate/invalid URLs', () => {
   assert.deepEqual(tourPhotos(undefined, 'https://example.com/hotel.jpg'), ['https://example.com/hotel.jpg'])
@@ -40,7 +40,13 @@ test('missing timestamps and coordinates have safe presentation', () => {
   assert.equal(coordinatesValid(91, 45), false)
 })
 
-import { distinctLabels, mapLinks, nightsLabel, roomTitle, showFlight } from '../features/tour-detail/model/presentation.ts'
+test('price and travellers read naturally without invented guests or extra decimals', () => {
+  assert.equal(guestLabel(2, 1, 'long'), '2 взрослых, 1 ребёнок')
+  assert.equal(guestLabel(1, undefined, 'long'), '1 взрослый')
+  assert.equal(guestLabel(undefined, 2, 'long'), '')
+  assert.doesNotMatch(offerPrice(undefined, 125000, 'RUB').label, /,00/)
+  assert.match(offerPrice(undefined, 120.5, 'RUB').label, /,50/)
+})
 
 test('room label removes only the occupancy suffix added by Sletat', () => {
   assert.equal(roomTitle(', 2 взр.', 'sletat'), '')

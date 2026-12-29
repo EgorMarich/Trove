@@ -32,7 +32,7 @@
         </template>
         <small v-if="!unavailable">Проверка не резервирует тур.</small>
       </div>
-      <div ref="actions" class="actions">
+      <div ref="actions" class="booking-actions">
         <a v-if="canRedirect" :href="bookingUrl" target="_blank" rel="noopener noreferrer" class="primary">
           Перейти к оператору <ArrowUpRight :size="19"/>
         </a>
@@ -155,7 +155,7 @@ dl:empty { display:none }
 dl div { display:flex; justify-content:space-between; gap:10px; font-size:13px; margin-top:12px }
 dt { flex-shrink:0; color:var(--ink-2) }
 dd { margin:0; font-weight:700; text-align:right }
-.verification,.actions { display:grid; gap:8px; margin-top:16px }
+.verification,.booking-actions { display:grid; gap:8px; margin-top:16px }
 .verification .error,.verification [role=alert] { color:var(--danger) }
 button,a { cursor:pointer; padding:0; color:inherit; border:0; background:none; font-weight:700; font-size:14px; text-decoration:none }
 .refresh,.radar-toggle,.primary { display:flex; gap:9px; align-items:center; justify-content:center; min-height:44px }
@@ -176,7 +176,7 @@ button,a { cursor:pointer; padding:0; color:inherit; border:0; background:none; 
     padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));
   }
   .mobile-booking-bar small { font-size:11px }
-  .mobile-booking-bar strong { display:block; font-size:clamp(17px,5vw,21px); letter-spacing:-.035em; line-height:1.25 }
+  .mobile-booking-bar strong { display:block; font-variant-numeric:tabular-nums; font-size:clamp(17px,5vw,21px); letter-spacing:-.035em; line-height:1.25 }
   .mobile-booking-bar .primary { flex:none; padding:11px 14px; min-height:46px; font-size:13px; gap:6px }
 }
 @media (prefers-reduced-motion:no-preference) {

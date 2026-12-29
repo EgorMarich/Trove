@@ -24,7 +24,7 @@ export function offerPrice(fullPrice: unknown, price: unknown, currency: unknown
   const display = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(amount)
   if (!/^[A-Z]{3}$/.test(code)) return { label: display + (code ? ' ' + code : ''), full }
   try {
-    return { label: new Intl.NumberFormat('ru-RU', { style: 'currency', currency: code, maximumFractionDigits: 2 }).format(amount), full }
+    return { label: new Intl.NumberFormat('ru-RU', { style: 'currency', currency: code, minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 }).format(amount), full }
   } catch {
     return { label: display + ' ' + code, full }
   }
@@ -72,9 +72,16 @@ export function checkedQuote(details: { status?: string; checkedAt?: string; quo
   return { label: offerPrice(undefined, quote.amount, quote.currency).label, checkedAt: priceDate(details.checkedAt) }
 }
 
-export function guestLabel(adults: unknown, children: unknown): string {
+export function guestLabel(adults: unknown, children: unknown, style: 'short' | 'long' = 'short'): string {
   if (typeof adults !== 'number' || !Number.isInteger(adults) || adults < 1) return ''
   const knownChildren = typeof children === 'number' && Number.isInteger(children) && children >= 0
+  if (style === 'long') {
+    const rules = new Intl.PluralRules('ru')
+    const label = adults + (rules.select(adults) === 'one' ? ' взрослый' : ' взрослых')
+    if (!knownChildren || !children) return label
+    const form = rules.select(children)
+    return label + ', ' + children + (form === 'one' ? ' ребёнок' : form === 'few' ? ' ребёнка' : ' детей')
+  }
   return adults + ' взр.' + (knownChildren && children > 0 ? ', ' + children + ' дет.' : '')
 }
 

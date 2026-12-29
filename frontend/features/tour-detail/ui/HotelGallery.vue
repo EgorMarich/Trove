@@ -9,7 +9,7 @@
         <Transition :name="direction > 0 ? 'advance' : 'back'">
           <img :key="photo.url" :src="photo.url" :alt="title + ', фото ' + (photo.index + 1)"
             :fetchpriority="slot === 0 ? 'high' : 'auto'" :loading="slot === 0 ? 'eager' : 'lazy'"
-            draggable="false" @error="failed(($event.target as HTMLImageElement).src)" />
+            draggable="false" @error="onPhotoError" />
         </Transition>
       </button>
       <div v-if="photos.length > 1" class="switcher">
@@ -47,6 +47,13 @@ const frames = computed(() => Array.from({ length: Math.min(4, photos.value.leng
   const index = galleryIndex(current.value, slot, photos.value.length)
   return { index, url: photos.value[index] }
 }))
+
+function onPhotoError(event: Event) {
+  // Hide the broken image during the outgoing frame's transition.
+  const image = event.target as HTMLImageElement
+  image.style.visibility = 'hidden'
+  failed(image.src)
+}
 
 function failed(url: string) {
   if (!photos.value.includes(url)) return
