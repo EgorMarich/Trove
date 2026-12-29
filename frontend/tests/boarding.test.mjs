@@ -4,6 +4,7 @@ import { flightDay, flightClock, tearDistance } from '../features/tour-detail/mo
 
 test('only real dates and operator times are printed, without timezone shifts',()=>{
   assert.equal(flightDay('2027-02-29'),'')
+  assert.equal(flightDay('08.05.2027'), '8 мая 2027')
   assert.match(flightDay('2028-02-29T23:00:00-03:00'),/^29 /)
   assert.equal(flightClock('2027-05-10T02:15:00+05:00'),'02:15')
   assert.equal(flightClock('7:10'),'07:10')

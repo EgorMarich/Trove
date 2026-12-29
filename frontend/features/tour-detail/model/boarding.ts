@@ -1,5 +1,5 @@
 export function flightDay(value?: string) {
-  const iso = value?.trim().slice(0, 10)
+  const iso = value?.trim().slice(0, 10).replace(/^(\d{2})\.(\d{2})\.(\d{4})$/, '$3-$2-$1')
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return ''
   const date = new Date(iso + 'T00:00:00Z')
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== iso) return ''

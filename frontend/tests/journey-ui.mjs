@@ -17,7 +17,21 @@ const tour = {
   tags:[],reasons:[],images:[],flight:{departureAirport:'SVO',arrivalAirport:'AYT',
     departureTime:'09:45',arrivalTime:'14:30',direct:true}
 }
+const album = [0,1,2,3,4].map(i => base + '/sample/' + i + '.svg')
+const offer = {
+  ...tour, id:'resort', hotel:'Приморский парк и семейная резиденция', hotelId:'456',
+  room:'Семейный номер с террасой, 2 взр.', roomDescription:'Две спальни и гостиная.',
+  description:'До пляжа можно дойти по парковой дорожке. '.repeat(15),
+  images:[base + '/sample/missing.svg', ...album], hotelFacilities:['Бассейн','Wi-Fi','Ресторан','Фитнес','Пляж','Сад','Бар'],
+  services:['Трансфер','Страховка'], latitude:36.75, longitude:30.5, bookingUrl:'https://example.test/offer',
+  priceUpdatedAt:'2026-12-29T01:00:00Z',
+}
 const fixtures = {
+  '/api/tours/resort':{item:offer,provider:{id:'sletat',name:'Пример',capabilities:{details:true},commerce:{mode:'offer-redirect'}}},
+  '/api/tours/resort/details':{status:'observed',quote:{amount:141000,currency:'RUB'},transportIncluded:false},
+  '/api/hotels/456/rooms':{rooms:[{name:'Двухместный',photos:[album[2]],amenities:['Балкон']}]},
+  '/api/tours/minimal':{item:{...tour,id:'minimal',inventory:'hotel',images:[album[2]],roomTypes:['Стандарт'],latitude:0,longitude:0},
+    provider:{id:'fixture',name:'Тест',capabilities:{},commerce:{mode:'search-only'}}},
   '/api/auth/me':{user:{id:'fixture',firstName:'Егор',lastName:'Маричев',email:'traveller@example.test'}},
   '/api/me/personalization':{favorites:['a','b'],preferences:{destinations:[]},viewed:[],savedSearches:
     ['Анталья','Дубай','Пхукет'].map((name,i)=>({name,id:String(i),params:{guests:2,departure:'Москва',dateFrom:'2027-05-10'}}))},
@@ -42,6 +56,12 @@ try {
   page.setDefaultTimeout(7500)
   await page.route('**/*',route=>{
     const url=new URL(route.request().url())
+    if (url.pathname.startsWith('/sample/')) {
+      const color=['#91c7c4','#b0c499','#e4c49b','#b0c7d7','#83b994'][Number(url.pathname[8])]
+      if (!color) return route.fulfill({ status:404, body:'' })
+      return route.fulfill({ contentType:'image/svg+xml', body:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="500"><rect width="600" height="500" fill="'+color+'"/></svg>' })
+    }
     if (url.pathname.startsWith('/api/')) return route.fulfill({json:fixtures[url.pathname] || {items:[]},
       headers:{'Access-Control-Allow-Origin':base,'Access-Control-Allow-Credentials':'true'}})
     return url.origin===base ? route.continue() : route.abort()
@@ -73,7 +93,45 @@ try {
     await page.locator('.contacts').waitFor()
     await page.goto(base+'/account/bookings')
     await check('trips-'+width,'.trip-bag')
+    await page.goto(base+'/tours/resort')
+    await page.locator('.switcher span').getByText('1 / 5').waitFor()
+    await page.locator('.room-row').waitFor()
+    await page.screenshot({path:'journey-shots/resort-'+width+'.png'})
+    assert.ok(await page.locator('.page').evaluate(el=>el.scrollWidth <= el.clientWidth + 2))
+    assert.equal(await page.locator('.frame:visible').count(), mobile ? 1 : 4)
+    if (mobile) await page.locator('.mobile-booking-bar a').waitFor()
+    await page.locator('.switcher button').last().click()
+    await page.locator('.view-all').click()
+    await page.locator('dialog[open]').waitFor()
+    await page.locator('.mobile-booking-bar').waitFor({state:'hidden'})
+    await page.keyboard.press('ArrowRight')
+    assert.match(await page.locator('dialog header span').textContent(),/3 \/ 5/)
+    await page.keyboard.press('Escape')
+    await page.locator('dialog[open]').waitFor({state:'hidden'})
+    await page.locator('.section-nav [href="#tour-hotel"]').click()
+    await page.locator('#tour-hotel button').first().click()
+    assert.equal(await page.locator('#tour-hotel .desc').textContent(),offer.description)
+    await page.locator('#tour-hotel button').last().click()
+    assert.equal(await page.locator('.amenities li').count(),7)
+    assert.equal(await page.locator('iframe').count(),0)
+    await page.locator('.map-invite button').click()
+    assert.match(await page.locator('#tour-location iframe').getAttribute('src'),/openstreetmap/)
+    await page.locator('.refresh').click()
+    await page.locator('.price-row').getByText('После проверки').waitFor()
+    assert.match(await page.locator('.price-value').textContent(),/141\s000/)
+    assert.equal(await page.locator('.itinerary').count(),0)
+    await page.locator('.radar-toggle').click()
+    await page.locator('#tour-watch select').waitFor()
+    await page.goto(base+'/tours/minimal')
+    await page.locator('.mosaic[data-count="1"]').waitFor()
+    assert.equal(await page.locator('.itinerary,.switcher,.refresh,#tour-location').count(),0)
+    assert.equal(await page.locator('.categories li').count(),1)
+    if(mobile) {
+      await page.locator('.mobile-booking-bar button').tap()
+      await page.locator('#tour-booking:focus').waitFor()
+    }
     await page.goto(base+'/tours/fixture')
+    await page.locator('.gallery .empty').waitFor()
     const stub=page.locator('.handle')
     await stub.waitFor()
     await page.evaluate(()=>document.querySelector('.itinerary').scrollIntoView({block:'center',behavior:'instant'}))
