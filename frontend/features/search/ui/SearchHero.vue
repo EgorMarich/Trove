@@ -7,10 +7,10 @@
       </div>
       <div v-if="!mini" class="hero-gallery" aria-hidden="true">
         <div class="gallery-main">
-          <img v-if="!mainImageFailed" src="https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1400&q=88" alt="" fetchpriority="high" @error="mainImageFailed = true" />
+          <img ref="mainImage" v-if="!mainImageFailed" src="https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1400&q=88" alt="" fetchpriority="high" @error="mainImageFailed = true" />
           <img v-else class="gallery-fallback" src="/images/bagage.png" alt="" />
         </div>
-        <div v-if="!sideImageFailed" class="gallery-side"><img src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=700&q=88" alt="" loading="lazy" @error="sideImageFailed = true" /></div>
+        <div v-if="!sideImageFailed" class="gallery-side"><img ref="sideImage" src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=700&q=88" alt="" loading="lazy" @error="sideImageFailed = true" /></div>
         <TravelSticker name="sun" class="hero-sticker hero-sticker--sun" />
         <TravelSticker name="sunglasses" class="hero-sticker hero-sticker--glasses" />
       </div>
@@ -41,7 +41,7 @@
             />
           </div>
           <div class="search-field date-field">
-            <DateRangePicker v-model="dateRange" mode="range" />
+            <DateRangePicker v-model="dateRange" mode="range" placeholder="Выберите даты" />
           </div>
           <div class="search-field guests">
             <GuestPicker v-model:adults="form.adults" v-model:children="form.children" />
@@ -100,6 +100,8 @@ const selectedCountryIds = ref<number[]>(initial.countryIds)
 const validation = ref('')
 const departureInput = ref<HTMLInputElement | null>(null)
 const countryField = ref<HTMLElement | null>(null)
+const mainImage = ref<HTMLImageElement | null>(null)
+const sideImage = ref<HTMLImageElement | null>(null)
 const mainImageFailed = ref(false)
 const sideImageFailed = ref(false)
 
@@ -166,7 +168,12 @@ const quickSearch = (id: number) => {
   submit()
 }
 
-onMounted(loadCountriesList)
+onMounted(() => {
+  // SSR images can fail before Vue attaches error handlers.
+  if (mainImage.value?.complete && !mainImage.value.naturalWidth) mainImageFailed.value = true
+  if (sideImage.value?.complete && !sideImage.value.naturalWidth) sideImageFailed.value = true
+  void loadCountriesList()
+})
 </script>
 
 <style scoped lang="scss">

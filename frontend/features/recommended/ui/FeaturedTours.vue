@@ -5,7 +5,7 @@
         <h2 class="travel-heading">{{ title || 'Подборка туров' }}</h2>
         <p v-if="subtitle" class="section-lead">{{ subtitle }}</p>
       </div>
-      <div v-if="tours.length > 1" class="featured-nav">
+      <div v-if="!atStart || !atEnd" class="featured-nav">
         <button type="button" aria-label="Предыдущий тур" :disabled="atStart" @click="prev">‹</button>
         <button type="button" aria-label="Следующий тур" :disabled="atEnd" @click="next">›</button>
       </div>
@@ -125,6 +125,9 @@ watch(tours, updateScroll, { flush:'post' })
 }
 
 .featured-empty button { background:none;border:0;text-decoration:underline;color:var(--ink);cursor:pointer;min-height:44px }
+@media (min-width:1101px) {
+  .featured-track:has(> :nth-child(3):last-child) .featured-item { flex-grow:1 }
+}
 @media (max-width:1100px) { .featured-item { flex-basis:calc((100% - 36px) / 3) } }
 @media (max-width:920px) { .featured-item { flex-basis:calc((100% - 18px) / 2) } }
 @media (max-width: 600px) {

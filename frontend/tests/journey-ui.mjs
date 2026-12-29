@@ -97,7 +97,12 @@ try {
     await page.locator('.featured .tour-card').first().waitFor()
     assert.equal(await page.locator('.featured').count(),1)
     assert.equal(await page.locator('.featured-head h2').textContent(),'Туры на море')
+    if (!mobile) {
+      await page.locator('.gallery-fallback').waitFor()
+      assert.ok(await page.locator('.gallery-fallback').evaluate(img => img.naturalWidth > 0))
+    }
     await snapshot('home')
+    assert.equal(await page.locator('.featured-nav').isVisible(), mobile)
     await page.locator('.quick-row button').first().click()
     await page.waitForURL(/\/tours\?/)
     await page.locator('.comparable-tour').first().waitFor()
