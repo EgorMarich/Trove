@@ -13,7 +13,7 @@
           <button type="button" class="next" aria-label="Следующее фото" @click="step(1)"><ChevronRight :size="26" /></button>
         </template>
       </div>
-      <div v-if="photos.length > 1" class="viewer-thumbs">
+      <div v-if="photos.length > 1" ref="rail" class="viewer-thumbs">
         <button v-for="(photo, i) in photos" :key="photo" type="button" :aria-label="'Фото ' + (i + 1)" :aria-pressed="index === i" @click="emit('select', i)">
           <img :src="photo" alt="" loading="lazy" @error="failed" />
         </button>
@@ -30,6 +30,19 @@ import { galleryIndex, swipeDirection } from '../model/presentation'
 const props = defineProps<{ open: boolean; photos: string[]; index: number; title: string }>()
 const emit = defineEmits<{ close: []; select: [index: number]; failed: [url: string] }>()
 const dialog = ref<HTMLDialogElement | null>(null)
+const rail = ref<HTMLElement | null>(null)
+function reveal() {
+  const box = rail.value
+  const tab = box?.querySelector<HTMLElement>('[aria-pressed="true"]')
+  if (!box || !tab) return
+  const left = tab.getBoundingClientRect().left - box.getBoundingClientRect().left
+  if (left < 0 || left + tab.offsetWidth > box.clientWidth) {
+    box.scrollLeft += left + (tab.offsetWidth - box.clientWidth) / 2
+  }
+}
+watch(() => [props.index, props.open, props.photos.length], () => {
+  if (props.open) requestAnimationFrame(reveal)
+}, { flush: 'post' })
 let origin: { x: number; y: number; id: number } | null = null
 const step = (delta: number) => { if (props.photos.length > 1) emit('select', galleryIndex(props.index, delta, props.photos.length)) }
 const start = (event: PointerEvent) => {
@@ -58,13 +71,13 @@ onBeforeUnmount(() => { if (dialog.value?.open) dialog.value.close() })
 <style scoped>
 .viewer { position: fixed; inset: 0; margin: auto; padding: 0; border: 0; border-radius: 18px; background: #122019; color: #fff; width: min(1040px, calc(100% - 32px)); max-width: none; max-height: calc(100dvh - 32px); overflow: auto; }
 .viewer::backdrop { background: #09120eeb; }
-.viewer-content { display: grid; gap: 12px; padding: 16px; }
+.viewer-content { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:16px; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 header strong, header span { display: block; overflow-wrap: anywhere; }
 header span { color: #c8d7c8; font-size: 12px; margin-top: 3px; }
-button { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border: 0; border-radius: 10px; background: #d8f49b; color: #152a11; cursor: pointer; }
+button { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border: 0; border-radius: 10px; background: #102019c9; color: #fff; cursor: pointer; }
 button:focus-visible { outline: 3px solid #f8a04d; outline-offset: 3px; }
-.viewer-image { position: relative; display: grid; place-items: center; min-height: 150px; background: #09130e; border-radius: 11px; touch-action: pan-y; }
+.viewer-image { position: relative; display: grid; place-items: center; min-height: 150px; background: #09130e; border-radius: 11px; touch-action: pan-y pinch-zoom; overflow:hidden; }
 .viewer-image img { display: block; width: 100%; height: min(65dvh, 640px); object-fit: contain; }
 .previous,.next { position: absolute; top: 50%; translate: 0 -50%; }
 .previous { left: 10px; }.next { right: 10px; }
@@ -73,4 +86,21 @@ button:focus-visible { outline: 3px solid #f8a04d; outline-offset: 3px; }
 .viewer-thumbs button[aria-pressed="true"] { border-color: #d8f49b; }
 .viewer-thumbs img { width: 100%; height: 100%; border-radius: 5px; object-fit: cover; }
 @media(max-width: 600px) { .viewer { width: calc(100% - 16px); }.viewer-content { padding: 8px; }.viewer-image img { height: min(58dvh, 540px); } }
+
+.viewer { overscroll-behavior:contain }
+.viewer-image img,.viewer-thumbs img { background:transparent }
+button:hover { color:var(--journey-lime) }
+@media (prefers-reduced-motion:no-preference) {
+  .viewer[open] { animation:unfold .32s var(--journey-settle) }
+  .viewer-image img { animation:photo .28s var(--journey-settle) }
+  @keyframes unfold { from { opacity:0; transform:translateY(12px) scale(.98) } }
+  @keyframes photo { from { opacity:.4; transform:scale(.99) } }
+}
+@media (max-width:600px) {
+  .viewer { width:100%; max-height:100dvh; border-radius:0 }
+  .viewer-content { padding:12px 0 }
+  header,.viewer-thumbs { padding-inline:14px }
+  .viewer-image { border-radius:0 }
+  .previous,.next { top:auto; bottom:10px; translate:none }
+}
 </style>
