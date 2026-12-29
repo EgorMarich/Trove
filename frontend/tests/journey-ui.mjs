@@ -100,6 +100,7 @@ try {
     if (!mobile) {
       await page.locator('.gallery-fallback').waitFor()
       assert.ok(await page.locator('.gallery-fallback').evaluate(img => img.naturalWidth > 0))
+      assert.ok(await page.locator(".gallery-fallback").evaluate(img => img.offsetHeight <= img.parentElement.clientHeight))
     }
     await snapshot('home')
     assert.equal(await page.locator('.featured-nav').isVisible(), mobile)

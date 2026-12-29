@@ -205,7 +205,7 @@ h1 em { font-style: normal; color: var(--hero-accent); }
 
 .hero-gallery { grid-area: gallery; position: relative; height: 224px; isolation: isolate; }
 .gallery-main,.gallery-side { position: absolute; overflow: hidden; }
-.gallery-main { inset: 0 55px 20px 0; border-radius: 20px; background: #32482b; display:grid; place-items:center; }
+.gallery-main { inset: 0 55px 20px 0; border-radius: 20px; background: #32482b; display:grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items:center; }
 .gallery-side { right: 0; bottom: 0; width: 38%; height: 44%; border: 6px solid var(--hero-forest); border-radius: 16px; }
 .gallery-main img,.gallery-side img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .gallery-main .gallery-fallback { width: 70%; height: 70%; object-fit: contain; background: transparent; }
