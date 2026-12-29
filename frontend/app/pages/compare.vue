@@ -1,22 +1,18 @@
 <template>
   <div class="comparison-page trove-container">
-    <nav class="comparison-crumbs" aria-label="Хлебные крошки">
-      <NuxtLink :to="toTravel('/')">Главная</NuxtLink><ChevronRight :size="14" />
-      <NuxtLink :to="travelLink('/tours')">Туры</NuxtLink><ChevronRight :size="14" /><span>Сравнение</span>
-    </nav>
-
+    <NuxtLink class="travel-back" :to="travelLink('/tours')"><ArrowLeft :size="18"/> К поиску</NuxtLink>
     <header class="comparison-header">
       <div>
-        <h1>{{ sharedMode ? 'Подборка туров' : 'Сравнение туров' }}</h1>
+        <h1 class="travel-title">{{ sharedMode ? 'Подборка туров' : 'Сравнение туров' }}</h1>
         <p v-if="sharedMode && shared">Снимок от {{ dateLabel(shared.createdAt) }} · доступен до {{ dateLabel(shared.expiresAt) }}</p>
-        <p v-else>Сравните условия поездки и решите, какой вариант подходит именно вам.</p>
+
       </div>
-      <div class="header-actions">
-        <NuxtLink :to="travelLink('/tours')" class="secondary"><Plus :size="17" /> {{ sharedMode ? 'Найти туры' : 'Добавить тур' }}</NuxtLink>
-        <button v-if="!sharedMode && displayed.length >= 2" type="button" class="primary" :disabled="sharing" @click="createShare">
+      <div v-if="displayed.length" class="header-actions">
+        <NuxtLink v-if="sharedMode || displayed.length < 3" :to="travelLink('/tours')" class="secondary"><Plus :size="17" /> {{ sharedMode ? 'Найти туры' : 'Добавить тур' }}</NuxtLink>
+        <button v-if="!sharedMode && displayed.length >= 2" type="button" class="primary travel-press" :disabled="sharing" @click="createShare">
           <Share2 :size="18" /> {{ sharing ? 'Создаём ссылку…' : 'Поделиться' }}
         </button>
-        <button v-if="sharedMode && shared" type="button" class="primary" @click="copyCurrentLink"><Share2 :size="18" /> Поделиться</button>
+        <button v-if="sharedMode && shared" type="button" class="primary travel-press" @click="copyCurrentLink"><Share2 :size="18" /> Поделиться</button>
       </div>
     </header>
 
@@ -24,14 +20,14 @@
       <div class="comparison-loader"></div><h2>Загружаем подборку</h2>
     </section>
     <section v-else-if="loadError" class="comparison-empty" role="alert">
-      <img src="/images/map.png" alt="" />
+      <TravelSticker name="map" />
       <h2>Подборка недоступна</h2><p>{{ loadError }}</p>
-      <div class="empty-actions"><button type="button" class="secondary" @click="loadShared">Повторить</button><NuxtLink :to="travelLink('/tours')" class="primary">К поиску туров</NuxtLink></div>
+      <div class="empty-actions"><button type="button" class="secondary" @click="loadShared">Повторить</button><NuxtLink :to="travelLink('/tours')" class="primary travel-press">К поиску туров</NuxtLink></div>
     </section>
     <section v-else-if="displayed.length === 0" class="comparison-empty">
-      <img src="/images/bagage.png" alt="" />
+      <TravelSticker name="bagage" />
       <h2>Пока нет выбранных туров</h2><p>Добавьте из каталога два или три тура, чтобы увидеть цены и условия рядом.</p>
-      <NuxtLink :to="travelLink('/tours')" class="primary">Подобрать тур <ArrowRight :size="17" /></NuxtLink>
+      <NuxtLink :to="travelLink('/tours')" class="primary travel-press">Подобрать тур <ArrowRight :size="17" /></NuxtLink>
     </section>
 
     <template v-else>
@@ -42,7 +38,7 @@
             <input id="share-url" ref="shareInput" :value="shareUrl" readonly @focus="selectShareInput" />
             <button type="button" class="secondary" @click="copyLink"><Copy :size="16" /> Копировать</button>
           </div>
-          <small v-if="shareExpiry">Ссылка доступна до {{ dateLabel(shareExpiry) }}. В ней сохранены данные источников на момент создания ссылки; они могут отличаться от текущего сравнения.</small>
+          <small v-if="shareExpiry">Ссылка доступна до {{ dateLabel(shareExpiry) }}. В подборке останутся цены и условия на момент создания ссылки.</small>
         </div>
         <p v-if="shareMessage" role="status">{{ shareMessage }}</p>
       </section>
@@ -50,7 +46,7 @@
       <div class="comparison-toolbar">
         <div class="toolbar-summary"><strong>{{ displayed.length }} из 3 туров</strong>
           <span v-if="displayed.length === 1">Добавьте ещё один вариант для сравнения.</span>
-          <span v-else>Сравнивайте условия, а не только стоимость.</span>
+
         </div>
         <div class="toolbar-actions">
           <label class="difference-toggle"><input v-model="differencesOnly" type="checkbox" :disabled="displayed.length < 2" /> Только различия</label>
@@ -60,40 +56,43 @@
       </div>
 
       <div v-if="cheapest" class="comparison-insight" role="status">
-        <Scale :size="22" />
-        <div><strong>{{ cheapestName }} — меньшая полная стоимость</strong>
-          <p>На {{ formatComparisonPrice(cheapest.difference, displayed[0]?.currency) }} дешевле ближайшего по цене варианта. Состав туристов совпадает; длительность и условия могут отличаться.</p></div>
+        <Check :size="20" />
+        <div><strong>{{ cheapestName }} — самая низкая полная цена</strong>
+          <p>На {{ formatComparisonPrice(cheapest.difference, displayed[0]?.currency) }} дешевле ближайшего по цене варианта. Длительность и условия могут отличаться.</p></div>
       </div>
       <div v-else-if="displayed.length > 1 && !comparable" class="comparison-note">
-        <Info :size="19" /> <span>Цены могут отражать разные условия или неполную стоимость. Trove не выделяет самый дешёвый тур без сопоставимых данных.</span>
+        <Info :size="19" /> <span>Условия поездок или состав цены отличаются. Сверьте, что входит в каждый тур.</span>
       </div>
 
-      <p class="mobile-scroll-note"><MoveHorizontal :size="15" /> Пролистайте таблицу в сторону, чтобы увидеть все туры.</p>
-      <div class="comparison-scroll" tabindex="0" aria-label="Таблица сравнения туров">
-        <table class="comparison-table">
+      <div v-if="displayed.length === 3" class="pairs" aria-label="Видимые столбцы">
+        <button type="button" :aria-pressed="!lastPair" @click="showPair(false)"><ArrowLeft :size="15" /> Туры 1 и 2</button>
+        <button type="button" :aria-pressed="lastPair" @click="showPair(true)">Туры 2 и 3 <ArrowRight :size="15" /></button>
+      </div>
+      <div ref="viewport" class="comparison-scroll" tabindex="0" role="region" aria-label="Таблица сравнения туров" @scroll.passive="syncPair">
+        <table class="comparison-table" :data-count="displayed.length" :style="{ '--count': displayed.length }">
           <thead>
             <tr>
               <th scope="col" class="row-label first-col"><div class="table-intro">Характеристики</div></th>
-              <th v-for="item in displayed" :key="item.id" scope="col" class="offer-col">
+              <th v-for="(item, position) in displayed" :key="item.id" scope="col" class="offer-col">
                 <div class="offer-heading">
                   <div class="offer-image">
                     <img v-if="item.image && !failedImages.includes(item.id)" :src="item.image" :alt="item.hotel" loading="lazy" @error="failedImages.push(item.id)" />
                     <ImageIcon v-else :size="30" />
                     <button v-if="!sharedMode" type="button" class="remove-offer" :aria-label="'Убрать ' + item.hotel" @click="comparison.remove(item.id)"><X :size="19" /></button>
                   </div>
-                  <p class="offer-place">{{ [item.destination, item.city].filter(Boolean).join(' · ') || 'Направление не указано' }}</p>
+                  <p class="offer-place"><b v-if="displayed.length === 3">{{ position + 1 }} · </b>{{ [item.destination, item.city].filter(Boolean).join(' · ') || 'Направление не указано' }}</p>
                   <h2>{{ item.hotel }}</h2>
                   <strong class="offer-price">{{ formatComparisonPrice(item.amount, item.currency) }}</strong>
                   <small class="offer-price-type">{{ priceType(item) }}</small>
-                  <span v-if="cheapest?.id === item.id" class="lowest"><Check :size="14" /> Меньшая полная цена</span>
-                  <NuxtLink :to="toTravel('/tours/' + encodeURIComponent(item.id))" class="offer-link" @click="trackOffer(item.id)">Открыть тур <ArrowRight :size="16" /></NuxtLink>
+                  <span v-if="cheapest?.id === item.id" class="lowest"><Check :size="14" /> Самый доступный</span>
+                  <NuxtLink :to="toTravel('/tours/' + encodeURIComponent(item.id))" class="offer-link travel-link" @click="trackOffer(item.id)">Открыть тур <ArrowRight :size="16" /></NuxtLink>
                 </div>
               </th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="row in visibleRows" :key="row.label">
-              <th scope="row" class="row-label">{{ row.label }}</th>
+              <th scope="row" class="row-label"><span>{{ row.label }}</span></th>
               <td v-for="(value, index) in row.values" :key="displayed[index]?.id || index">{{ value }}</td>
             </tr>
           </tbody>
@@ -103,21 +102,23 @@
 
       <div class="comparison-footer-note">
         <ShieldCheck :size="20" />
-        <p>Цены и условия указаны на момент получения данных от поставщика. Наличие, итоговую стоимость и бронирование необходимо уточнить в актуальном предложении. Сохранённая подборка не гарантирует доступность тура.</p>
+        <p>Цена и наличие могут измениться. Проверьте предложение у оператора перед бронированием.</p>
       </div>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
+import TravelSticker from '../../shared/ui/motion/TravelSticker.vue'
+import { flightDay } from '../../features/tour-detail/model/boarding'
 import { useTravelNavigation } from '@composables/useTravelNavigation'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ArrowRight, Check, ChevronRight, Copy, Image as ImageIcon, Info, MoveHorizontal, Plus, Scale, Share2, ShieldCheck, X } from '@lucide/vue'
+import { ArrowRight, Check, ArrowLeft, Copy, Image as ImageIcon, Info, Plus, Share2, ShieldCheck, X } from '@lucide/vue'
 import { useComparison } from '../../composables/useComparison'
 import { useApi } from '../../composables/useApi'
 import { useAnalytics } from '../../composables/useAnalytics'
 import { canComparePrice, cheapestOffer, formatComparisonPrice, pricePerNight, restoreSelection, SHARE_ID, type ComparisonOffer, type ComparisonShare } from '../../features/comparison/model/comparison'
-import { mealName } from '../../features/tour-detail/model/presentation'
+import { mealName, nightsLabel } from '../../features/tour-detail/model/presentation'
 
 const { toTravel, travelLink } = useTravelNavigation()
 useSeoMeta({ title: 'Сравнение туров — Trove', robots: 'noindex, nofollow' })
@@ -135,12 +136,31 @@ const shareUrl = ref('')
 const shareExpiry = ref('')
 const shareMessage = ref('')
 const shareInput = ref<HTMLInputElement | null>(null)
+const viewport = ref<HTMLElement>()
+const lastPair = ref(false)
+function syncPair() {
+  const box = viewport.value
+  lastPair.value = !!box && box.scrollLeft > (box.scrollWidth - box.clientWidth) / 2
+}
+function showPair(last: boolean) {
+  const box = viewport.value
+  if (!box) return
+  box.scrollTo({
+    left:last ? box.scrollWidth - box.clientWidth : 0,
+    behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  })
+}
 const differencesOnly = ref(false)
 const failedImages = ref<string[]>([])
 let mounted = false
 let readVersion = 0
 let shareVersion = 0
 const displayed = computed(() => sharedMode.value ? shared.value?.items ?? [] : comparison.items.value)
+watch(() => displayed.value.length, count => {
+  lastPair.value = false
+  if (viewport.value) viewport.value.scrollLeft = 0
+  if (count < 2) differencesOnly.value = false
+})
 const isLoading = computed(() => sharedMode.value ? sharedLoading.value : !comparison.ready.value)
 const comparable = computed(() => canComparePrice(displayed.value))
 const cheapest = computed(() => cheapestOffer(displayed.value))
@@ -148,14 +168,14 @@ const cheapestName = computed(() => displayed.value.find(item => item.id === che
 const unknown = 'Не указано'
 const dateLabel = (value?: string) => value && Number.isFinite(Date.parse(value))
   ? new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value)) : unknown
-const priceType = (item: ComparisonOffer) => item.priceKind === 'full' ? 'Полная цена из источника' : item.priceKind === 'offer' ? 'Цена предложения, состав уточняется' : 'Стоимость не подтверждена'
+const priceType = (item: ComparisonOffer) => item.priceKind === 'full' ? 'Полная цена' : item.priceKind === 'offer' ? 'Состав цены уточняется' : 'Стоимость не подтверждена'
 const priceTimestamp = (value?: string) => value && Number.isFinite(Date.parse(value))
   ? new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : unknown
 
 const rows = computed(() => [
   { label: 'Тип предложения', value: (t: ComparisonOffer) => t.kind === 'package' ? 'Пакетный тур' : t.kind === 'hotel' ? 'Проживание' : unknown },
-  { label: 'Дата вылета / заезда', value: (t: ComparisonOffer) => t.departureDate || unknown },
-  { label: 'Длительность', value: (t: ComparisonOffer) => t.duration ? t.duration + ' ноч.' : unknown },
+  { label: 'Дата вылета / заезда', value: (t: ComparisonOffer) => flightDay(t.departureDate) || t.departureDate || unknown },
+  { label: 'Длительность', value: (t: ComparisonOffer) => nightsLabel(t.duration) || unknown },
   { label: 'Город вылета', value: (t: ComparisonOffer) => t.kind === 'hotel' ? 'Не входит' : t.departure || unknown },
   { label: 'Туристы', value: (t: ComparisonOffer) => t.adults !== undefined && t.children !== undefined ? `${t.adults} взр.${t.children ? ' + ' + t.children + ' дет.' : ''}` : unknown },
   { label: 'Средняя цена пакета за ночь', value: (t: ComparisonOffer) => { const amount = pricePerNight(t); return amount === undefined ? 'Недостаточно данных' : formatComparisonPrice(amount, t.currency) } },
@@ -251,19 +271,16 @@ onBeforeUnmount(() => { mounted = false; readVersion++; shareVersion++ })
 </script>
 
 <style scoped lang="scss">
-.comparison-page { --compare-forest:#152a11;--compare-accent:#d8f49b;--compare-canvas:#f6f7f1; padding-top:24px;padding-bottom:64px;color:var(--ink); }
-.comparison-crumbs { display:flex;align-items:center;flex-wrap:wrap;gap:7px;font-size:12px;color:var(--muted); }
-.comparison-crumbs a { color:inherit;text-decoration:none; }.comparison-crumbs a:hover { text-decoration:underline; }
-.comparison-header { display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin:22px 0; }
-.comparison-header h1 { font-family:var(--font-display);font-size:clamp(28px,4vw,44px);letter-spacing:-.045em;line-height:1.08;margin:0 0 8px }
+.comparison-page { --compare-forest:var(--journey-forest);--compare-accent:var(--journey-lime);--compare-canvas:var(--surface); padding-top:16px;padding-bottom:64px;color:var(--ink); }
+.comparison-header { display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin:14px 0 24px; }
 .comparison-header p { margin:0;color:var(--muted);font-size:14px;line-height:1.5 }
 .header-actions,.empty-actions,.toolbar-actions { display:flex;align-items:center;flex-wrap:wrap;gap:8px; }
 .primary,.secondary,.offer-link { display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:800;text-decoration:none!important;cursor:pointer;transition:background .2s,border-color .2s,transform .2s;color:var(--compare-forest)!important; }
 .primary { border:1px solid #bddf80;background:var(--compare-accent); }.primary:hover:not(:disabled) {background:#c6e981}.primary:disabled{opacity:.6;cursor:wait}
 .secondary,.offer-link {border:1px solid var(--line-strong);background:var(--paper)}.secondary:hover,.offer-link:hover{background:var(--compare-canvas)}
 .primary:active,.secondary:active,.offer-link:active{transform:scale(.98)}
-.comparison-empty {display:grid;justify-items:center;text-align:center;gap:12px;padding:46px 20px;background:var(--paper);border:1px solid var(--line);border-radius:16px;min-height:300px;align-content:center}
-.comparison-empty img{width:130px;height:115px;object-fit:contain;background:transparent}.comparison-empty h2{font-size:23px;margin:0}.comparison-empty p{max-width:400px;margin:0 0 4px;color:var(--muted);font-size:14px;line-height:1.5}
+.comparison-empty {display:grid;justify-items:center;text-align:center;gap:12px;padding:44px 12px;min-height:300px;align-content:center}
+.comparison-empty .travel-sticker{width:122px}.comparison-empty h2{font-size:23px;margin:0}.comparison-empty p{max-width:400px;margin:0 0 4px;color:var(--muted);font-size:14px;line-height:1.5}
 .comparison-loader{width:36px;height:36px;border:3px solid var(--line);border-top-color:var(--compare-forest);border-radius:50%;animation:spin .75s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .comparison-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0 12px}
 .toolbar-summary strong,.toolbar-summary span{display:block}.toolbar-summary strong{font-size:14px}.toolbar-summary span{font-size:12px;color:var(--muted);margin-top:4px}
@@ -272,7 +289,6 @@ onBeforeUnmount(() => { mounted = false; readVersion++; shareVersion++ })
 .comparison-insight,.comparison-note{display:flex;align-items:flex-start;gap:10px;border-radius:11px;padding:14px;background:#edf5db;color:var(--compare-forest);font-size:13px;line-height:1.5;margin-bottom:15px}
 .comparison-insight svg,.comparison-note svg{flex-shrink:0}.comparison-insight strong{font-size:14px}.comparison-insight p{margin:3px 0 0}
 .comparison-note{background:var(--compare-canvas);border:1px solid var(--line);color:var(--ink-2)}
-.mobile-scroll-note{display:none}
 .comparison-scroll{overflow-x:auto;border:1px solid var(--line);background:var(--paper);border-radius:14px}
 .comparison-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
 .comparison-table th,.comparison-table td{text-align:left;vertical-align:top;padding:13px 16px;border-bottom:1px solid var(--line);word-wrap:break-word;overflow-wrap:anywhere}
@@ -292,7 +308,61 @@ onBeforeUnmount(() => { mounted = false; readVersion++; shareVersion++ })
 .share-panel{padding:14px;border:1px solid var(--line-strong);border-radius:12px;background:var(--paper);margin:14px 0}.share-panel label{display:block;font-size:13px;font-weight:700;margin-bottom:8px}
 .share-input{display:flex;align-items:stretch;gap:8px}.share-input input{min-width:0;flex:1;border:1px solid var(--line);border-radius:9px;padding:10px;color:var(--ink);font-size:13px}
 .share-panel small,.share-panel p{font-size:12px;color:var(--muted);line-height:1.5}.share-panel small{display:block;margin-top:7px}.share-panel p{margin:7px 0 0}
-@media(max-width:900px){.comparison-scroll table{min-width:calc(130px + 210px * 2);table-layout:auto}.row-label{width:130px;min-width:130px}.offer-col{width:210px;min-width:210px}.comparison-table th,.comparison-table td{padding:11px 12px}.mobile-scroll-note{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;margin:0 0 7px}}
-@media(max-width:600px){.comparison-header{align-items:flex-start;flex-direction:column;gap:12px}.comparison-toolbar{align-items:flex-start;flex-direction:column;gap:8px}.toolbar-actions{gap:8px}.comparison-table .row-label{width:100px;min-width:100px}.comparison-table .offer-col{min-width:177px}.comparison-scroll table{min-width:454px}.offer-heading h2{font-size:15px}.comparison-table th,.comparison-table td{padding:10px}.share-input{flex-direction:column}.header-actions{width:100%}.header-actions>*{flex:1}.comparison-page{padding-top:18px}}
 @media(prefers-reduced-motion:reduce){.primary,.secondary,.offer-link{transition:none}.primary:active,.secondary:active,.offer-link:active{transform:none}.comparison-loader{animation:none}}
+
+.pairs { display:none }
+.difference-toggle,.clear-button { min-height:44px }
+.difference-toggle input { width:17px; height:17px; margin:0 }
+.comparison-insight,.comparison-note { margin:0 0 16px; border-radius:0; border:0; border-left:3px solid #91b164; padding:5px 14px; background:none; color:var(--ink-2) }
+.comparison-note { border-color:var(--line-strong) }
+.comparison-scroll { border-radius:var(--journey-radius) }
+.comparison-scroll:focus-visible { outline-offset:2px }
+.offer-price { font-variant-numeric:tabular-nums; color:var(--ink) }
+.comparison-table th,.comparison-table td { min-width:0 }
+@media(hover:hover) { .comparison-table tbody tr:hover { background:var(--surface) } }
+@media(max-width:900px) {
+  .comparison-header,.comparison-toolbar { flex-wrap:wrap; gap:8px }
+  .comparison-table .row-label { width:124px }
+  .comparison-table th,.comparison-table td { padding:10px }
+  .offer-heading h2 { font-size:16px }
+}
+@media(max-width:700px) {
+  .comparison-page { padding-top:6px }
+  .header-actions { width:100% }
+  .header-actions > * { flex:1; padding:8px 5px }
+  .comparison-header { align-items:start; gap:14px; margin-bottom:16px }
+  .comparison-toolbar { margin:8px 0; gap:0 }
+  .toolbar-actions,.pairs { width:100%; justify-content:space-between; gap:6px }
+  .share-input { flex-direction:column }
+  .share-input input { min-height:44px }
+  .pairs { display:flex; margin-bottom:6px }
+  .pairs button { display:flex; align-items:center; gap:6px; min-height:44px; margin:0; background:none; border:0; color:var(--ink-2); font-weight:550; font-size:13px; padding:0; cursor:pointer }
+  .pairs button[aria-pressed=true] { color:var(--ink); font-weight:800; text-decoration:underline; text-underline-offset:5px }
+  .comparison-scroll { scroll-snap-type:x mandatory; overscroll-behavior-x:contain }
+  .comparison-table,.comparison-table thead,.comparison-table tbody { display:block }
+  .comparison-table[data-count="3"] { width:150% }
+  .comparison-table tr { display:grid; grid-template-columns:repeat(var(--count),minmax(0,1fr)) }
+  .comparison-table .first-col { display:none }
+  .comparison-table tbody .row-label {
+    grid-column:1 / -1; width:100%; padding:8px 10px; font-size:12px; color:var(--ink-2);
+    background:var(--surface); position:static; border:0;
+  }
+  .comparison-table tbody .row-label span { position:sticky; left:10px }
+  .comparison-table .offer-col { scroll-snap-align:start; padding:8px; border-bottom:0 }
+  .comparison-table .offer-col:nth-child(2),.comparison-table td:nth-child(2) { border-left:0 }
+  .comparison-table td { border-bottom:0; font-size:13px; padding:12px 10px }
+  .offer-heading { height:100% }
+  .offer-heading h2 { font-size:15px }
+  .offer-price { font-size:clamp(16px,4.7vw,21px); margin-top:auto; padding-top:10px }
+  .offer-link { min-height:44px; padding:6px; font-size:12px; gap:4px }
+  .remove-offer { width:40px; height:40px; right:4px; top:4px }
+  .offer-image { aspect-ratio:1.35 }
+  .lowest { font-size:10px }
+  .offer-price-type { font-size:11px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .comparison-table tbody tr { animation:row-in var(--journey-reveal) var(--journey-settle) }
+  .share-panel { animation:trove-fade-up var(--journey-reveal) var(--journey-settle) }
+  @keyframes row-in { from { opacity:.15 } }
+}
 </style>

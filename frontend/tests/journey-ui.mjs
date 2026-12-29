@@ -26,7 +26,15 @@ const offer = {
   services:['Трансфер','Страховка'], latitude:36.75, longitude:30.5, bookingUrl:'https://example.test/offer',
   priceUpdatedAt:'2026-12-29T01:00:00Z',
 }
+const selection = ['Сосновая бухта', 'Южный берег', 'Семейный отель с террасой'].map((hotel,i)=>({
+  ...tour, id:'option-'+i, hotel, image:album[i], images:[album[i]], room:'Стандарт', reviews:32,
+  children:0, fullPrice:148900+i*12000, duration:7+i, meal:i===1?'BB':'AI',
+  priceUpdatedAt:'2026-12-29T01:00:00Z',
+}))
 const fixtures = {
+  '/api/tours':{items:selection,total:3,page:1,limit:12,hasMore:false,providers:1,requestedProviders:1},
+  '/api/countries':{items:[{id:4,name:'Турция'},{id:40,name:'Египет'}]},
+  '/api/content/home':{blocks:[{id:'selected',type:'tours',title:'Туры на море',data:{limit:3}}],promotions:[]},
   '/api/tours/resort':{item:offer,provider:{id:'sletat',name:'Пример',capabilities:{details:true},commerce:{mode:'offer-redirect'}}},
   '/api/tours/resort/details':{status:'observed',quote:{amount:141000,currency:'RUB'},transportIncluded:false},
   '/api/hotels/456/rooms':{rooms:[{name:'Двухместный',photos:[album[2]],amenities:['Балкон']}]},
@@ -79,6 +87,58 @@ try {
     const mobile=width<600
     await page.setViewportSize({width,height:900})
     await page.emulateMedia({reducedMotion:width===320?'reduce':'no-preference'})
+    const snapshot = async name => {
+      await wait(380)
+      await page.screenshot({path:'journey-shots/'+name+'-'+width+'.png'})
+      const actual = await page.evaluate(()=>document.documentElement.scrollWidth)
+      assert.ok(actual <= width+1, name+' is '+actual+'px at '+width)
+    }
+    await page.goto(base+'/')
+    await page.locator('.featured .tour-card').first().waitFor()
+    assert.equal(await page.locator('.featured').count(),1)
+    assert.equal(await page.locator('.featured-head h2').textContent(),'Туры на море')
+    await snapshot('home')
+    await page.locator('.quick-row button').first().click()
+    await page.waitForURL(/\/tours\?/)
+    await page.locator('.comparable-tour').first().waitFor()
+    await snapshot('catalog')
+    if(mobile) {
+      await page.locator('.mobile-filter-trigger').tap()
+      await page.locator('dialog.filters[open]').waitFor()
+      await snapshot('filters')
+      await page.locator('.star-options button').first().click()
+      await page.keyboard.press('Escape')
+      await page.locator('dialog.filters[open]').waitFor({state:'hidden'})
+      await page.locator('.mobile-filter-trigger').tap()
+      assert.equal(await page.locator('.star-options .active').count(),0)
+    }
+    await page.locator('.star-options button').last().click()
+    await page.locator('.apply-button').click()
+    await page.waitForURL(/stars=/)
+    await page.locator('.comparable-tour .compare-pick').first().waitFor()
+    for (let i=0; i<3; i++) {
+      const pick = page.locator('.comparable-tour .compare-pick').nth(i)
+      await pick.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+      await pick.click()
+    }
+    await page.goto(base+'/compare')
+    await page.locator('.comparison-table[data-count="3"]').waitFor()
+    await snapshot('compare')
+    if (mobile) {
+      await page.locator('.pairs button').last().tap()
+      await page.waitForFunction(()=> {
+        const box=document.querySelector('.comparison-scroll')
+        return box.scrollLeft>0 && box.scrollLeft+box.clientWidth>=box.scrollWidth-2
+      })
+    }
+    const count = await page.locator('tbody tr').count()
+    await page.locator('.difference-toggle input').check()
+    assert.ok(await page.locator('tbody tr').count()<count)
+    await page.locator('.remove-offer').last().click()
+    await page.locator('.comparison-table[data-count="2"]').waitFor()
+    assert.ok(await page.locator('.comparison-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+    await page.locator('.clear-button').click()
+    await page.locator('.comparison-empty').waitFor()
     await page.goto(base+'/account')
     await page.locator('.club').waitFor()
     await check('account-'+width,'.account')

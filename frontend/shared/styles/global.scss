@@ -76,3 +76,30 @@ button,a{touch-action:manipulation}
   .journey-ui .journey-action:active:not(:disabled) { transform:scale(.97) }
   .journey-enter { animation:trove-fade-up .45s var(--journey-settle) both }
 }
+
+/* Shared editorial scale and feedback for the travel surfaces.
+   Opt in only at the section/control level so offer cards keep their own styles. */
+:root {
+  --journey-title: clamp(30px, 3.65vw, 48px);
+  --journey-section: clamp(24px, 2.45vw, 34px);
+  --journey-gap: clamp(32px, 4vw, 56px);
+  --journey-radius: 14px;
+  --journey-press: 140ms;
+  --journey-reveal: 320ms;
+}
+.travel-title, .travel-heading {
+  margin:0; color:var(--ink); font:800 var(--journey-title)/1.1 var(--font-display);
+  letter-spacing:-.045em; overflow-wrap:anywhere; text-wrap:pretty;
+}
+.travel-heading { font-size:var(--journey-section); letter-spacing:-.035em }
+.travel-back {
+  display:inline-flex; align-items:center; gap:8px; min-height:44px;
+  color:var(--ink); font-size:14px; font-weight:650; text-decoration:none;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .travel-back svg, .travel-link svg { transition:transform var(--journey-reveal) var(--journey-settle) }
+  .travel-back:hover svg { transform:translateX(-4px) }
+  .travel-link:hover svg:last-child { transform:translateX(3px) }
+  .travel-press:active:not(:disabled) { transform:scale(.97); transition-duration:var(--journey-press) }
+  .travel-reveal { animation:trove-fade-up var(--journey-reveal) var(--journey-settle) both }
+}

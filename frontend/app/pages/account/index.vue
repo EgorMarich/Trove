@@ -2,16 +2,16 @@
   <div class="account journey-ui" lang="ru">
     <div v-if="!user" class="waiting" role="status">Открываем личный кабинет…</div>
     <template v-else>
-      <aside class="rail">
+      <aside class="rail" @keydown.esc="closeMenu">
         <button type="button" class="identity" @click="showProfile(true)">
           <span class="avatar">{{ initials }}</span>
           <span><strong>{{ fullName }}</strong><small>Мой профиль</small></span>
           <ChevronRight :size="17" />
         </button>
-        <button type="button" class="menu" :aria-expanded="menuOpen" aria-controls="account-nav" @click="menuOpen=!menuOpen">
+        <button type="button" ref="menuButton" class="menu" :aria-expanded="menuOpen" aria-controls="account-nav" @click="menuOpen=!menuOpen">
           {{ menuOpen ? 'Свернуть' : 'Разделы' }} <ChevronDown :size="16" />
         </button>
-        <nav id="account-nav" aria-label="Личный кабинет" :class="{expanded: menuOpen}" @keydown.esc="menuOpen=false">
+        <nav id="account-nav" aria-label="Личный кабинет" :class="{expanded: menuOpen}">
           <button type="button" :aria-current="!profileOpen ? 'page' : undefined" @click="showProfile(false)"><LayoutGrid/>Обзор</button>
           <NuxtLink to="/account/bookings"><BriefcaseBusiness/>Мои поездки</NuxtLink>
           <NuxtLink to="/favorites"><Heart/>Избранное<span v-if="info && info.favorites.length">{{ info.favorites.length }}</span></NuxtLink>
@@ -25,9 +25,9 @@
       </aside>
 
       <section ref="content" class="workspace" tabindex="-1">
-        <div v-if="profileOpen" class="journey-enter">
+        <div v-if="profileOpen" class="travel-reveal">
           <button type="button" class="back" @click="showProfile(false)"><ArrowLeft :size="16"/>К обзору</button>
-          <h1>Мой профиль</h1>
+          <h1 class="travel-title">Мой профиль</h1>
           <dl class="contacts">
             <div><dt>Имя</dt><dd>{{ fullName }}</dd></div>
             <div><dt>Почта</dt><dd>{{ user.email || 'Не указана' }}<small v-if="user.email">{{ user.emailVerifiedAt ? 'Подтверждена' : 'Не подтверждена' }}</small></dd></div>
@@ -39,9 +39,9 @@
           <NuxtLink v-if="telegramEnabled" to="/account/telegram" class="telegram-link">Настроить Telegram <ArrowUpRight :size="16"/></NuxtLink>
         </div>
 
-        <div v-else class="journey-enter">
+        <div v-else class="travel-reveal">
           <header class="intro">
-            <h1>{{ user.firstName ? 'Привет, ' + user.firstName + '!' : 'Ваши путешествия' }}</h1>
+            <h1 class="travel-title">Мои путешествия</h1>
             <NuxtLink to="/tours"><Search :size="17"/>Найти тур</NuxtLink>
           </header>
           <section class="feature">
@@ -55,11 +55,11 @@
             </div>
             <div class="feature-copy">
               <span class="radar-label"><Radar :size="18"/> Trove Radar</span>
-              <h2>{{ radar?.unread ? 'Цена снизилась' : radar?.items.length ? 'Туры на радаре' : 'Следите за ценой' }}</h2>
-              <p v-if="radar?.unread">Новых уведомлений: {{ radar.unread }}. Сравните цены с предыдущими.</p>
-              <p v-else-if="radar?.items.length">Сохранено туров: {{ radar.items.length }}. Посмотрите, как менялась цена.</p>
+              <h2>{{ radar?.unread ? 'Цена снизилась' : radar?.items.length ? 'Туры на радаре' : 'Отслеживание цены' }}</h2>
+              <p v-if="radar?.unread">Новых уведомлений о снижении цены — {{ radar.unread }}.</p>
+              <p v-else-if="radar?.items.length">В Радаре можно посмотреть историю изменения цен.</p>
               <p v-else>Добавьте тур в Радар, чтобы узнать, когда он подешевеет.</p>
-              <NuxtLink class="journey-action light" :to="radar && !radar.items.length ? '/tours' : '/account/radar'">
+              <NuxtLink class="journey-action light travel-press" :to="radar && !radar.items.length ? '/tours' : '/account/radar'">
                 {{ radar && !radar.items.length ? 'Выбрать тур' : 'Открыть Радар' }} <ArrowRight :size="17"/>
               </NuxtLink>
             </div>
@@ -97,7 +97,7 @@
             </div>
             <section class="club-wrap">
               <h2>Trove Club</h2>
-              <button v-if="club" class="club" type="button" :aria-expanded="clubOpen" aria-controls="club-details" @click="clubOpen=!clubOpen">
+              <button v-if="club" class="club travel-press" type="button" :aria-expanded="clubOpen" aria-controls="club-details" @click="clubOpen=!clubOpen">
                 <span class="club-top">{{ club.label }} <ChevronDown :size="20"/></span>
                 <TravelSticker name="passport" class="passport"/>
                 <strong>{{ club.personalDiscountPercent ? '−' + club.personalDiscountPercent + '%' : club.bookingsCount }}</strong>
@@ -143,6 +143,12 @@ const offers=ref<Promotion[]>([])
 const content=ref<HTMLElement>()
 const telegramEnabled=ref(false)
 const menuOpen=ref(false)
+const menuButton=ref<HTMLButtonElement>()
+function closeMenu() {
+  if (!menuOpen.value) return
+  menuOpen.value=false
+  menuButton.value?.focus()
+}
 const profileOpen=ref(false)
 const clubOpen=ref(false)
 const busy=ref(true)
@@ -205,12 +211,12 @@ onMounted(async()=>{
 </script>
 <style scoped>
 .account {
-  width:min(1200px,calc(100% - 64px)); margin:0 auto; padding:48px 0 94px;
+  width:min(1240px,calc(100% - 48px)); margin:0 auto; padding:48px 0 94px;
   display:grid; grid-template-columns:230px minmax(0,1fr); align-items:start; gap:clamp(36px,5vw,76px)
 }
 .workspace { min-width:0; outline:0 }
 .account :is(h1,h2,p,ul,dl,dd) { margin:0 }
-.account h1 { font-size:clamp(34px,3.8vw,50px); font-weight:800; letter-spacing:-.055em }
+.account h1 { font-size:var(--journey-title) }
 .account h2 { font-size:clamp(21px,2.1vw,26px); font-weight:780; margin-bottom:18px }
 .account p { font-size:15px; color:var(--ink-2); line-height:1.55; margin:0 0 18px }
 .account small { display:block; font-size:13px; font-weight:450; color:var(--ink-2); line-height:1.5 }
@@ -243,7 +249,7 @@ onMounted(async()=>{
 .intro a,.back,.inline,.telegram-link { width:fit-content; font-weight:700; font-size:14px; min-height:44px; flex:none }
 .feature {
   position:relative; isolation:isolate; overflow:hidden; background:var(--journey-forest);
-  border-radius:22px; color:white; padding:clamp(26px,3.1vw,42px);
+  border-radius:var(--journey-radius); color:white; padding:clamp(26px,3.1vw,42px);
 }
 .feature-copy { max-width:59% }
 .radar-label { font-weight:700; color:var(--journey-lime); font-size:14px; gap:7px }
@@ -269,8 +275,8 @@ onMounted(async()=>{
 .interests { margin-top:32px }
 .interests a { display:inline-block; padding:10px 15px; background:var(--surface-2); border-radius:24px; font-size:14px; margin:0 6px 6px 0 }
 .club {
-  position:relative; overflow:hidden; display:grid; width:100%; padding:20px; border:none;
-  text-align:left; border-radius:18px; color:var(--journey-forest); background:var(--journey-lime); font-size:13px
+  position:relative; overflow:hidden; display:grid; width:100%; padding:20px; border:1px solid var(--line-strong);
+  text-align:left; border-radius:var(--journey-radius); color:var(--ink); background:var(--paper); font-size:13px
 }
 .club-top { justify-content:space-between; font-weight:750; font-size:17px }
 .club strong { font:800 42px/1.15 var(--font-display); letter-spacing:-.06em; margin:24px 0 0 }
@@ -280,7 +286,7 @@ onMounted(async()=>{
 .club-top svg,.passport { transition:transform .45s var(--journey-settle) }
 .club[aria-expanded=true] .club-top svg,.menu[aria-expanded=true] svg { transform:rotate(180deg) }
 .club[aria-expanded=true] .passport { transform:rotate(-10deg) translateX(-6%) }
-.reveal { display:grid; grid-template-rows:0fr; transition:grid-template-rows .36s var(--journey-settle) }
+.reveal { display:grid; grid-template-rows:0fr; transition:grid-template-rows var(--journey-reveal) var(--journey-settle) }
 .reveal.visible { grid-template-rows:1fr }
 .reveal>div { overflow:hidden }
 .reveal p,.promo { margin:16px 0 0; font-size:14px }
@@ -325,7 +331,7 @@ onMounted(async()=>{
 @media(max-width:585px) {
   .account { width:calc(100% - 32px); padding-top:14px }
   .intro { flex-wrap:wrap; margin-bottom:15px; gap:5px }
-  .intro h1 { font-size:30px }
+  .intro h1 { font-size:clamp(26px,7vw,30px) }
   .intro a { gap:5px; font-size:13px }
   .feature { border-radius:17px; padding:22px 18px }
   .feature-copy { max-width:none }

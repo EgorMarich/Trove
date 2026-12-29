@@ -2,12 +2,12 @@
   <section class="featured">
     <div class="featured-head">
       <div>
-        <span class="kicker">Лучшие предложения</span>
-        <h2>Подборка на эту неделю</h2>
+        <h2 class="travel-heading">{{ title || 'Подборка туров' }}</h2>
+        <p v-if="subtitle" class="section-lead">{{ subtitle }}</p>
       </div>
-      <div class="featured-nav">
-        <button type="button" :disabled="atStart" @click="prev">‹</button>
-        <button type="button" :disabled="atEnd" @click="next">›</button>
+      <div v-if="tours.length > 1" class="featured-nav">
+        <button type="button" aria-label="Предыдущий тур" :disabled="atStart" @click="prev">‹</button>
+        <button type="button" aria-label="Следующий тур" :disabled="atEnd" @click="next">›</button>
       </div>
     </div>
 
@@ -15,7 +15,7 @@
       <div v-for="i in 3" :key="i" class="skeleton-card" />
     </div>
 
-    <div v-else-if="tours.length" ref="track" class="featured-track">
+    <div v-else-if="tours.length" ref="track" @scroll.passive="updateScroll" class="featured-track">
       <TourCard
         v-for="tour in tours"
         :key="tour.id"
@@ -25,19 +25,19 @@
     </div>
 
     <div v-else class="featured-empty">
-      Пока не удалось загрузить подборку. Попробуйте обновить страницу.
+      Нет доступных предложений. <button type="button" @click="$emit('retry')">Проверить ещё раз</button>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import TourCard from '@entities/tours/ui/cards/TourCard.vue'
-import { useTours } from '@composables/useTours'
+import type { Tour } from '../../../types/tours'
 
-const { tours: allTours, loading, search } = useTours()
-
-const tours = computed(() => allTours.value.slice(0, 6))
+const props = defineProps<{ items: Tour[]; loading: boolean; title?: string; subtitle?: string; limit?: number }>()
+defineEmits<{ retry: [] }>()
+const tours = computed(() => props.items.slice(0, props.limit || 6))
 const track = ref<HTMLElement | null>(null)
 const scrollLeft = ref(0)
 const scrollWidth = ref(0)
@@ -56,40 +56,30 @@ const updateScroll = () => {
 
 const scrollBy = (dir: 1 | -1) => {
   const el = track.value
-  if (!el) return
-  const step = el.clientWidth * 0.8 * dir
-  el.scrollBy({ left: step, behavior: 'smooth' })
+  if (!el || el.children.length < 2) return
+  const step = ((el.children[1] as HTMLElement).offsetLeft - (el.children[0] as HTMLElement).offsetLeft) * dir
+  el.scrollBy({ left: step, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
 }
 
 const next = () => scrollBy(1)
 const prev = () => scrollBy(-1)
 
-onMounted(async () => {
-  if (allTours.value.length === 0) {
-    await search({ sort: 'recommended', page: 1, limit: 12 })
-  }
-  requestAnimationFrame(() => {
-    updateScroll()
-    track.value?.addEventListener('scroll', updateScroll, { passive: true })
-  })
-})
+watch(track, (el, _, onCleanup) => {
+  if (!el) return
+  updateScroll()
+  const observer = new ResizeObserver(updateScroll)
+  observer.observe(el)
+  onCleanup(() => observer.disconnect())
+}, { flush:'post' })
+watch(tours, updateScroll, { flush:'post' })
 </script>
 
 <style scoped lang="scss">
-.featured { margin-top: 48px; }
+.featured { margin-block:var(--journey-gap); }
 
 .featured-head {
   display: flex; align-items: end; justify-content: space-between;
   gap: 16px; margin-bottom: 18px;
-}
-.kicker {
-  font-size: 10px; text-transform: uppercase; letter-spacing: .1em;
-  color: var(--green); font-weight: 800;
-}
-.featured-head h2 {
-  margin: 6px 0 0; font-family: var(--font-display);
-  font-size: clamp(24px, 3vw, 36px); line-height: 1.05;
-  letter-spacing: -.04em;
 }
 .featured-nav { display: flex; gap: 8px; }
 .featured-nav button {
@@ -129,12 +119,15 @@ onMounted(async () => {
 @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
 .featured-empty {
-  padding: 40px; text-align: center;
-  border: 1px dashed var(--line-strong); border-radius: 16px;
+  padding: 18px 0;
+  
   color: var(--muted); font-size: 13px;
 }
 
-@media (max-width: 760px) {
+.featured-empty button { background:none;border:0;text-decoration:underline;color:var(--ink);cursor:pointer;min-height:44px }
+@media (max-width:1100px) { .featured-item { flex-basis:calc((100% - 36px) / 3) } }
+@media (max-width:920px) { .featured-item { flex-basis:calc((100% - 18px) / 2) } }
+@media (max-width: 600px) {
   .featured-item, .skeleton-card { flex: 0 0 86%; }
 }
 </style>
