@@ -34,6 +34,7 @@
         </div>
       </div>
       <p v-if="item.hits.length">Цена при поиске за всех. Проверьте стоимость и наличие перед поездкой.</p>
+      <SmartChannels :id="item.id" />
       <div class="actions">
         <button v-if="item.hits.some(h=>h.unread)" :disabled="busy" @click="change(item.id,false)">Отметить прочитанным</button>
         <button :disabled="busy" @click="change(item.id,true)">Удалить подписку</button>
@@ -65,7 +66,7 @@
           <label>Отель<select v-model="draft.stars"><option v-for="n in 5" :key="n" :value="n">от {{n}}★</option></select></label>
           <label class="wide">Бюджет на всех, ₽<input type="number" v-model.number="draft.budget" min="1" max="500000" required></label>
           <label class="wide meal"><input type="checkbox" v-model="draft.allInclusive">Только «Всё включено» и «Ультра»</label>
-          <small class="wide">Пока ищем туры без детей с полной ценой в рублях. Уведомления появятся в Радаре.</small>
+          <small class="wide">Пока ищем туры без детей с полной ценой в рублях. После сохранения можно настроить уведомления.</small>
           <p class="wide" role="alert" v-if="problem">{{ problem }}</p>
           <button type="submit" class="wide create" :disabled="!draft.countries.length">{{ busy ? 'Сохраняем…' : 'Сохранить подписку' }}</button>
         </fieldset>
@@ -74,6 +75,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import SmartChannels from "./SmartChannels.vue"
 import { useApi } from '../../../composables/useApi'
 import { useCountries } from '../../../composables/useCountries'
 import { useTravelNavigation } from '../../../composables/useTravelNavigation'

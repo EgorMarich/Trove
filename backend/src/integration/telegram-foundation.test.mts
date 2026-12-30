@@ -140,6 +140,79 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
     const { sendRadar } = await import('../modules/telegram/radar-alerts')
     const { telegramConfig } = await import('../modules/telegram/config')
     const config = telegramConfig()!
+    const { sendSmart }=await import('../modules/radar/smart-alerts')
+    const { refreshSmart }=await import('../modules/radar/smart')
+    const matches:any[]=[]
+    const sendMatches=()=>sendSmart(async (_,method,body)=>{
+      assert.equal(method,'sendMessage')
+      matches.push(body)
+      return {ok:true,result:{message_id:1234}}
+    })
+    const departureDate=new Date(Date.now()+14*86400000).toISOString().slice(0,10)
+    const selection=await account('/api/me/smart-searches','POST',{
+      countries:['Турция'],departure:'Москва',from:departureDate,to:departureDate,
+      min:7,max:10,adults:2,budget:150000,stars:4,allInclusive:true})
+    const alerts='/api/me/smart-searches/'+selection.body.id+'/alerts'
+    const settings=async()=>(await account(alerts)).body
+    const enable=async(channel:string)=>account(alerts,'PATCH',{revision:(await settings()).revision,channel,enabled:true})
+    const collect=async(n:number)=>{
+      await query('UPDATE radar_sletat_gate SET available_at=now()')
+      await query('UPDATE smart_jobs SET due_at=now() WHERE search_id=$1',[selection.body.id])
+      const result=await refreshSmart({smartSearch:async()=>({page:1,hasMore:false,requestId:n,
+        items:[1,2].map(k=>({id:'sletat-'+n+'-'+k,providerOfferId:n+':'+k,hotelId:'33',hotel:'Test '+k,
+          destination:'Турция',city:'Анталья',departure:'Москва',inventory:'package',room:'Standard',
+          duration:7,adults:2,children:0,currency:'RUB',priceCurrencyConfirmed:true,fullPrice:100000,
+          price:95000,departureDate,tags:['5*'],meal:'AI',priceUpdatedAt:new Date().toISOString()} as any))})})
+      assert.equal(result?.matches,2)
+    }
+    const smartDir=await mkdtemp(join(tmpdir(),'trove-smart-'))
+    Object.assign(process.env,{SMART_TELEGRAM_ENABLED:'true',SMART_EMAIL_ENABLED:'true',TROVE_MAIL_MODE:'file',TROVE_MAIL_DIR:smartDir})
+    try {
+      assert.equal((await browser()(alerts)).status,401)
+      assert.equal((await settings()).email,'off')
+      await collect(1)
+      assert.equal(await sendMatches(),false)
+      assert.equal((await enable('email')).status,200)
+      assert.equal((await settings()).email,'pending')
+      await collect(2)
+      assert.equal(await sendMatches(),false)
+      const firstMail=(await readdir(smartDir))[0]
+      const raw=await readFile(join(smartDir,firstMail),'utf8')
+      const confirmToken=raw.match(/smart=1&confirm=([A-Za-z0-9_-]+)/)![1]
+      const useLink=async(action:string,token:string)=>(await browser()('/api/email-action','POST',{action,token,smart:true})).body.ok
+      assert.equal(await useLink('confirm',confirmToken),true)
+      assert.equal(await useLink('confirm',confirmToken),false)
+      assert.equal((await settings()).email,'on')
+      assert.equal((await enable('telegram')).status,200)
+      assert.equal((await settings()).telegram,'on')
+      await collect(3)
+      await Promise.all([sendMatches(),sendMatches(),sendMatches()])
+      assert.equal(matches.length,1)
+      assert.equal(matches[0].chat_id,String(tgId))
+      assert.equal(matches[0].reply_markup.inline_keyboard[0][0].web_app.url,origin+'/telegram/radar')
+      assert.match(matches[0].text,/Test 1/)
+      assert.match(matches[0].text,/Test 2/)
+      const files=await readdir(smartDir)
+      assert.equal(files.length,2)
+      const digest=await readFile(join(smartDir,files.find(f=>f!==firstMail)!),'utf8')
+      assert.match(digest,/Test 2/)
+      await collect(3)
+      assert.equal(await sendMatches(),false)
+      await collect(4)
+      await account('/api/me/smart-searches/'+selection.body.id,'POST')
+      await sendMatches()
+      await sendMatches()
+      assert.equal(matches.length,1)
+      assert.equal((await readdir(smartDir)).length,2)
+      await collect(5)
+      const revoke=digest.match(/smart=1&unsubscribe=([A-Za-z0-9_-]+)/)![1]
+      assert.equal(await useLink('unsubscribe',revoke),true)
+      assert.equal((await settings()).email,'off')
+      assert.equal((await read()).selected.advertising,false)
+    } finally {
+      process.env.TROVE_MAIL_MODE='off'
+      await rm(smartDir,{recursive:true,force:true})
+    }
     const observed = (amount:number, offset:number) => recordObserved([{
       amount, fingerprint:watchId, observedAt:new Date(Date.now()+offset*1000).toISOString(),
       providerId:'sletat',offerId:'fixture',mode:'observed',currency:'RUB',basis:'full',
@@ -183,6 +256,9 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
     assert.equal((await deliver(update(2,'/stop'))).status,200)
     const contact = (await query('SELECT reachable,notifications_paused FROM telegram_contacts WHERE bot_id=$1 AND telegram_user_id=$2',[botId,String(tgId)])).rows[0]
     assert.equal(contact.notifications_paused,true)
+    assert.equal((await settings()).telegram,"off")
+    assert.equal(await sendMatches(),false)
+    assert.equal(matches.length,1)
     assert.deepEqual(await pending(),[])
     await flush()
     assert.equal(sent.length,1)
@@ -210,4 +286,3 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
     await Promise.allSettled([closeDatabase(),closeRedis()])
   }
 })
-

@@ -26,6 +26,10 @@ async function deliver(email:string, confirm:string, revoke:string) {
     'Отменить запрос или отписаться:',
     origin + '/mail-preferences#unsubscribe=' + revoke,
   ].join('\r\n\r\n')
+  return sendTextMail(email,subject,text)
+}
+
+export async function sendTextMail(email:string,subject:string,text:string) {
   if (/[\r\n]/.test(email)) throw new Error('INVALID_ADDRESS')
   if (mailMode() === 'file') {
     const dir = process.env.TROVE_MAIL_DIR!

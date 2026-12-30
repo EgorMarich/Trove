@@ -68,6 +68,9 @@ try {
   browser=await chromium.launch({channel:'chrome',headless:true})
   const page=await browser.newPage({hasTouch:true,locale:'ru-RU'})
   let smartItems=[]
+  const smartChannels={revision:'',available:{email:true,telegram:true},linked:{email:true,telegram:true},
+    wording:{email:'Получать на почту новые туры по этой подписке.',telegram:'Сообщать в Telegram о новых турах по этой подписке.'},
+    email:'off',telegram:'off'}
   const errors=[]
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
   page.setDefaultTimeout(7500)
@@ -78,6 +81,13 @@ try {
       if (!color) return route.fulfill({ status:404, body:'' })
       return route.fulfill({ contentType:'image/svg+xml', body:
         '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="500"><rect width="600" height="500" fill="'+color+'"/></svg>' })
+    }
+    if(url.pathname==='/api/me/smart-searches/qa/alerts'){
+      if(route.request().method()==='PATCH'){
+        const {channel,enabled}=route.request().postDataJSON()
+        smartChannels[channel]=enabled?(channel==='email'?'pending':'on'):'off'
+      }
+      return route.fulfill({json:smartChannels})
     }
     if(url.pathname==='/api/me/smart-searches'){
       if(route.request().method()==='POST'){
@@ -195,6 +205,18 @@ try {
     await page.locator('.catch .hit a').waitFor()
     await page.locator('.catch').scrollIntoViewIfNeeded()
     await snapshot('smart-result')
+    const channels=page.locator('.channels')
+    await channels.locator('summary').click()
+    await channels.getByText('Включить Telegram').click()
+    await channels.getByText('Подписка подтверждена.').waitFor()
+    await channels.getByText('Подключить почту').click()
+    await channels.getByText(/Подтвердите подписку по ссылке/).waitFor()
+    await channels.scrollIntoViewIfNeeded()
+    await snapshot('smart-alerts')
+    await channels.getByText('Отменить запрос').click()
+    await channels.getByText('Подключить почту').waitFor()
+    await channels.getByText('Отключить',{exact:true}).click()
+    await channels.getByText('Включить Telegram').waitFor()
     await page.goto(base+'/account/bookings')
     await check('trips-'+width,'.trip-bag')
     await page.goto(base+'/tours/package')
