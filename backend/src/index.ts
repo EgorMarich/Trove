@@ -1,3 +1,4 @@
+import { preferences as smartPreferences, smartMailAction } from './modules/radar/smart-alerts'
 import { parseCriteria } from './modules/radar/smart-model'
 import { subscribe, smartList, updateSmart, smartUnread } from './modules/radar/smart'
 import { savedSearches, saveSearch, removeSearch } from './modules/personalization/searches'
@@ -402,6 +403,28 @@ api.get('/auth/me',async(c)=>{const active=await currentUser(c);if(!active?.user
 
 api.get('/me/loyalty',async(c)=>{ const user=await requireUser(c); if(!user)return c.json({error:'UNAUTHORIZED'},401); return c.json({item:getLoyaltyProfile(await bookingStore.findByUser(user.id),user.id)}) })
 // Account-owned price watches. Public searches supply observations; clients never submit prices.
+api.on(['GET','PATCH'],'/me/smart-searches/:id/alerts',bodyLimit({maxSize:1024}),async c=>{
+  c.header('Cache-Control','private, no-store')
+  const user=await requireUser(c)
+  if (!user) return c.json({error:'UNAUTHORIZED'},401)
+  const id=c.req.param('id')
+  if (!WATCH_ID.test(id)) return c.json({error:'INVALID_ID'},400)
+  const write=c.req.method==='PATCH'
+  const body=write ? await c.req.json().catch(()=>null) : undefined
+  if (write) {
+    if (!body || !['email','telegram'].includes(body.channel) || typeof body.enabled!=='boolean'
+      || typeof body.revision!=='string') return c.json({error:'INVALID_CHANNEL'},400)
+    if (body.enabled) {
+      const limited=await tooMany(c,'smart-alerts:'+user.id,10,3600000)
+      if (limited) return limited
+    }
+  }
+  try {
+    const result=await smartPreferences(user.id,id,body)
+    return result ? c.json(result) : c.json({error:'STALE_OR_UNAVAILABLE'},409)
+  } catch { return c.json({error:'SMART_ALERTS_UNAVAILABLE'},503) }
+})
+
 api.get('/me/smart-searches', async c=>{
   c.header('Cache-Control','private, no-store')
   const user=await requireUser(c)
@@ -496,6 +519,7 @@ api.post('/email-action', async c => {
   const body = await c.req.json().catch(()=>null)
   if ((body?.action !== 'confirm' && body?.action !== 'unsubscribe') ||
       typeof body.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(body.token)) return c.json({ok:false},400)
+  if (body.smart===true) return c.json({ok:await smartMailAction(body.action,body.token)})
   return c.json({ok:await applyMailLink(body.action,body.token)})
 })
 

@@ -1,3 +1,4 @@
+import { channels, sendSmart } from './smart-alerts'
 import { smartEnabled, preferSmart, runSmartSearch } from './smart'
 import { logger } from '../../infrastructure/observability/logger'
 import { runRadarChecks, scheduledChecksEnabled } from './service'
@@ -18,6 +19,9 @@ function schedule(task:()=>Promise<void>) {
 
 export function startRadarWorker() {
   const stops:Array<()=>Promise<void>> = []
+  if (channels().telegram || channels().email) stops.push(schedule(async function smartNotifications() {
+    for (let i=0;i<20;i++) if (!await sendSmart()) break
+  }))
   if (scheduledChecksEnabled()) stops.push(schedule(async function booking() {
     const count = await runRadarChecks()
     if (count) logger.info('radar price checks processed', { count })

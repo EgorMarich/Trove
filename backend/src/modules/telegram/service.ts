@@ -125,6 +125,8 @@ export async function processUpdate(config: TelegramConfig, body: unknown) {
       await db.query(`UPDATE telegram_radar_queue q SET state='cancelled'
         FROM notification_choices g WHERE q.grant_id=g.id AND q.state='pending'
         AND q.bot_id=$1 AND g.destination=$1||':'||$2`,[config.botId,update.chatId])
+      await db.query(`UPDATE smart_grants SET revoked_at=now() WHERE channel='telegram'
+        AND destination=$1||':'||$2 AND revoked_at IS NULL`,[config.botId,update.chatId])
       message = 'Персональные уведомления выключены. Вы по-прежнему можете открывать Trove и пользоваться командами бота.'
       showApp = false
     } else if (update.command === 'settings') {

@@ -1,3 +1,4 @@
+import { enqueueSmart } from './smart-alerts'
 import {randomUUID} from 'node:crypto'
 import {databaseEnabled,query,withTransaction} from '../../infrastructure/database/client'
 import {providerById} from '../providers'
@@ -92,11 +93,12 @@ export async function refreshSmart(provider:Pick<SletatProvider,'smartSearch'>) 
       FROM smart_searches s JOIN users u ON s.user_id=u.id AND u.status='active'
       WHERE j.token=$1 AND j.search_id=s.id RETURNING j.search_id`,[token,result])
     for (const match of matches) {
-      await db.query(`INSERT INTO smart_hits(search_id,fingerprint,offer)
-        SELECT unnest($1::uuid[]),$2,$3::jsonb
+      await db.query(`INSERT INTO smart_hits(search_id,fingerprint,offer,first_batch)
+        SELECT unnest($1::uuid[]),$2,$3::jsonb,$4
         ON CONFLICT(search_id,fingerprint) DO UPDATE SET offer=EXCLUDED.offer,found_at=now()`,
-        [jobs.rows.map(j=>j.search_id),match.fingerprint,match.offer])
+        [jobs.rows.map(j=>j.search_id),match.fingerprint,match.offer,token])
     }
+    if (matches.length) await enqueueSmart(db,token)
     return {result,subscriptions:jobs.rowCount,matches:matches.length}
   })
 }
