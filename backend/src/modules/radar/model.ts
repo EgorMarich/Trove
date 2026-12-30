@@ -17,6 +17,7 @@ export interface BookingReference {
 }
 
 export interface RadarSnapshot {
+  hotelId?: string
   hotel: string
   destination: string
   city: string
@@ -101,6 +102,7 @@ export function sletatCandidate(tour: NormalizedTour): Candidate | null {
       || !text(tour.providerOfferId) || !text(tour.hotelId) || !text(tour.departure) || !text(tour.destination) || !text(tour.meal) || !text(tour.room)) return null
   const basis = full !== undefined ? 'full' : 'offer'
   const info = snapshot(tour, date, tour.adults, tour.children)
+  if (/^[1-9][0-9]{0,9}$/.test(tour.hotelId || '')) info.hotelId = tour.hotelId
   // Do not match a different room, party, itinerary, price basis or currency after a search.
   const fingerprint = digest(['sletat', tour.providerOfferId, tour.hotelId, info.destination, info.city, info.departure, date, info.duration, info.adults, info.children, info.meal, info.room, currency, basis])
   return { fingerprint, providerId: 'sletat', offerId: tour.id, snapshot: info, mode: 'observed', currency, basis, amount, observedAt: at }
@@ -163,4 +165,19 @@ export function planObservation(last: number, anchor: number, threshold: number,
   const changed = amount !== last
   const alert = changed && dropFromAnchor(anchor, amount, threshold)
   return { changed, alert, nextAnchor: alert ? amount : anchor }
+}
+
+export type RefreshResult = 'matched' | 'missing' | 'partial' | 'ambiguous' | 'error'
+
+// A search is evidence of a price only for a complete, unambiguous exact match.
+export function matchPackagePrices(items: NormalizedTour[]) {
+  const prices = new Map<string, number | null>()
+  for (const tour of items) {
+    const candidate = sletatCandidate(tour)
+    if (!candidate) continue
+    const {fingerprint, amount} = candidate
+    const previous = prices.get(fingerprint)
+    prices.set(fingerprint, previous === undefined || previous === amount ? amount : null)
+  }
+  return prices
 }

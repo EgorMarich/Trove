@@ -1,19 +1,29 @@
 import { logger } from '../../infrastructure/observability/logger'
 import { runRadarChecks, scheduledChecksEnabled } from './service'
+import { packageChecksEnabled, runPackageRefresh } from './package-refresh'
 
-export function startRadarWorker() {
-  if (!scheduledChecksEnabled()) return async () => {}
-  let active = true
-  let running: Promise<void> | null = null
+function schedule(task:()=>Promise<void>) {
+  let running:Promise<void> | null = null
   const tick = () => {
-    if (!active || running) return
-    running = runRadarChecks().then(count => {
-      if (count) logger.info('radar price checks processed', { count })
-    }).catch(error => {
-      logger.error('radar worker failed', { error: error instanceof Error ? error.message : String(error) })
+    if (running) return
+    running = task().catch(() => {
+      logger.error('radar worker failed', { task:task.name })
     }).finally(() => { running = null })
   }
   const timer = setInterval(tick, 60_000)
   tick()
-  return async () => { active = false; clearInterval(timer); await running }
+  return async () => { clearInterval(timer); await running }
+}
+
+export function startRadarWorker() {
+  const stops:Array<()=>Promise<void>> = []
+  if (scheduledChecksEnabled()) stops.push(schedule(async function booking() {
+    const count = await runRadarChecks()
+    if (count) logger.info('radar price checks processed', { count })
+  }))
+  if (packageChecksEnabled()) stops.push(schedule(async function packages() {
+    const result = await runPackageRefresh()
+    if (result) logger.info('radar package search processed', result)
+  }))
+  return async () => { await Promise.all(stops.map(stop=>stop())) }
 }

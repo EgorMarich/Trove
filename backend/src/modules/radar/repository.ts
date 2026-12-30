@@ -2,7 +2,7 @@ import { enqueueRadar } from '../telegram/radar-alerts'
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { query, withTransaction } from '../../infrastructure/database/client'
-import { MAX_WATCHES, planObservation, type Candidate, type CheckedPrice, type Currency, type PriceBasis, type WatchMode, type WatchStatus, type BookingReference, type RadarSnapshot } from './model'
+import { MAX_WATCHES, planObservation, type Candidate, type CheckedPrice, type Currency, type PriceBasis, type WatchMode, type RefreshResult, type WatchStatus, type BookingReference, type RadarSnapshot } from './model'
 
 interface WatchRow {
   id: string
@@ -22,6 +22,7 @@ interface WatchRow {
   status: WatchStatus
   departure_on: Date | string
   last_observed_at: Date
+  refresh_result: string | null
   last_checked_at: Date | null
   next_check_at: Date | null
   lease_token: string | null
@@ -42,6 +43,7 @@ const view = (row: WatchRow) => ({
   id: row.id, providerId: row.provider_id, offerId: row.offer_id, snapshot: row.snapshot, mode: row.mode,
   currency: row.currency, basis: row.basis, initialPrice: Number(row.initial_price), lastPrice: Number(row.last_price),
   threshold: row.threshold, status: row.snapshot.departureDate <= new Date().toISOString().slice(0, 10) ? 'expired' as const : row.status,
+  refreshResult: row.refresh_result,
   lastObservedAt: iso(row.last_observed_at), lastCheckedAt: row.last_checked_at ? iso(row.last_checked_at) : null,
   createdAt: iso(row.created_at),
 })
@@ -119,7 +121,7 @@ async function recordPrice(client: PoolClient, row: WatchRow, amount: number, at
     )`, [row.id])
   }
   await client.query(`UPDATE radar_watches SET last_price=$2,last_observed_at=$3,status='tracking',
-    alert_anchor=$4,
+    alert_anchor=$4, refresh_result=NULL,
     lease_token=CASE WHEN $5 THEN NULL ELSE lease_token END,
     last_checked_at=CASE WHEN $5 THEN now() ELSE last_checked_at END WHERE id=$1`,
     [row.id, amount, at, plan.nextAnchor, scheduled])
@@ -180,5 +182,60 @@ export async function finishCheck(id: string, token: string, result: CheckedPric
     if (!row) return
     if (result.status === 'tracking') await recordPrice(client, row, result.amount, at, true)
     else await client.query('UPDATE radar_watches SET status=$2,last_checked_at=now(),lease_token=NULL WHERE id=$1', [id, result.status])
+  })
+}
+
+// Reserve one search across all app replicas. Commit before calling Sletat.
+// last_observed_at also delays work when foreground searches supplied a recent quote.
+export async function claimPackageSearch() {
+  return withTransaction(async client => {
+    const gate = await client.query(`SELECT singleton FROM radar_sletat_gate
+      WHERE available_at<=now() FOR UPDATE SKIP LOCKED`)
+    if (!gate.rowCount) return null
+    const token = randomUUID()
+    const { rows } = await client.query<WatchRow>(`
+      WITH due AS (
+        SELECT w.id, GREATEST(w.next_check_at,w.last_observed_at + interval '6 hours') AS due_at,
+          jsonb_build_array(w.snapshot->'departure',w.snapshot->'destination',w.departure_on,
+            w.snapshot->'duration',w.snapshot->'adults',w.snapshot->'hotelId') AS criteria
+        FROM radar_watches w JOIN users u ON u.id=w.user_id AND u.status='active'
+        WHERE w.provider_id='sletat' AND w.mode='observed' AND w.status<>'expired'
+          AND w.currency='RUB' AND w.departure_on > (now() AT TIME ZONE 'UTC')::date
+          AND w.last_observed_at <= now()-interval '6 hours'
+          AND (w.next_check_at IS NULL OR w.next_check_at<=now())
+      )
+      UPDATE radar_watches w SET lease_token=$1,next_check_at=now()+interval '6 hours'
+        FROM due WHERE w.id=due.id AND due.criteria=(SELECT criteria FROM due ORDER BY due_at,id LIMIT 1)
+        RETURNING w.*`, [token])
+    if (!rows.length) return null
+    await client.query("UPDATE radar_sletat_gate SET available_at=now()+interval '15 minutes'")
+    return { token, snapshot:rows[0].snapshot }
+  })
+}
+
+export async function finishPackageSearch(token:string, at:string, prices:Map<string,number|null>, failure?:'partial'|'error') {
+  return withTransaction(async client => {
+    const { rows } = await client.query<WatchRow>(`
+      SELECT w.* FROM radar_watches w JOIN users u ON u.id=w.user_id AND u.status='active'
+      WHERE w.lease_token=$1 AND w.provider_id='sletat' AND w.mode='observed'
+        AND w.status<>'expired' AND w.departure_on > (now() AT TIME ZONE 'UTC')::date
+      ORDER BY w.id FOR UPDATE OF w`,[token])
+    let matched = 0
+    for (const row of rows) {
+      // The visitor may have received a fresher price while we waited for operators.
+      if (row.last_observed_at.getTime() >= Date.parse(at)) {
+        await client.query('UPDATE radar_watches SET lease_token=NULL WHERE id=$1',[row.id])
+        continue
+      }
+      const amount = prices.get(row.fingerprint)
+      const result:RefreshResult = failure ?? (amount === null ? 'ambiguous' : amount === undefined ? 'missing' : 'matched')
+      if (result === 'matched' && typeof amount === 'number') {
+        await recordPrice(client,row,amount,at,false)
+        matched++
+      }
+      await client.query(`UPDATE radar_watches SET refresh_result=$2, last_checked_at=now(), lease_token=NULL
+        WHERE id=$1`,[row.id,result])
+    }
+    return { checked:rows.length, matched, failure }
   })
 }

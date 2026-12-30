@@ -117,6 +117,52 @@ test('affiliate launch: real DB, Redis, API permissions and checkout boundary',a
     userIds.push(registered.body.user.id)
     assert.equal((await account('/api/auth/verify','POST',{code:registered.body.demoOnlyVerificationCode,type:registered.body.verificationType})).status,200)
     assert.equal((await account('/api/auth/login','POST',{identifier:email,password})).status,200)
+    // No provider traffic: real worker persistence, with a deterministic search adapter.
+    const { refreshPackages }=await import('../modules/radar/package-refresh')
+    const { createWatch }=await import('../modules/radar/repository')
+    const { sletatCandidate }=await import('../modules/radar/model')
+    const departureDate=new Date(Date.now()+14*86400000).toISOString().slice(0,10)
+    const pkg={id:'sletat-22-33',providerOfferId:'22:33',hotelId:'456',hotel:'Test',destination:'Турция',
+      departure:'Москва',city:'Анталья',departureDate,duration:7,adults:2,children:0,price:100000,
+      currency:'RUB',priceCurrencyConfirmed:true,room:'Standard',meal:'AI',images:[],
+      priceUpdatedAt:new Date(Date.now()-7*3600000).toISOString()}
+    const otherRoom={...pkg,room:'Deluxe'}
+    const saved=await createWatch(userIds[0],sletatCandidate(pkg as any)!,5)
+    const second=await createWatch(userIds[0],sletatCandidate(otherRoom as any)!,5)
+    const ids=[saved.item.id,second.item.id]
+    let calls=0
+    const cheap={...pkg,price:90000,priceUpdatedAt:new Date().toISOString()}
+    const fake={enabled:true,radarSearch:async (params:any,nights:number,hotelId?:string)=>{
+      calls++
+      assert.equal(params.dateFrom,departureDate)
+      assert.equal(params.dateTo,departureDate)
+      assert.equal(params.guests,2)
+      assert.equal(hotelId,'456')
+      assert.equal(nights,7)
+      return {page:1,items:[cheap as any],requestId:11,hasMore:false,partial:false}
+    }}
+    const unlock=async()=>{
+      await query('UPDATE radar_sletat_gate SET available_at=now()')
+      await query('UPDATE radar_watches SET next_check_at=now() WHERE id=ANY($1::text[])',[ids])
+    }
+    const read=async(id:string)=>(await query('SELECT refresh_result,last_price FROM radar_watches WHERE id=$1',[id])).rows[0]
+    await refreshPackages({...fake,enabled:false})
+    assert.equal(calls,0)
+    await refreshPackages({...fake,radarSearch:async(...args)=>({...await fake.radarSearch(...args),partial:true})})
+    assert.equal((await read(ids[0])).refresh_result,'partial')
+    await unlock()
+    await refreshPackages({...fake,radarSearch:async()=>{throw new Error('test timeout')}})
+    assert.equal((await read(ids[0])).refresh_result,'error')
+    assert.equal(Number((await read(ids[0])).last_price),100000)
+    await unlock()
+    const attempts=await Promise.all([refreshPackages(fake),refreshPackages(fake)])
+    assert.equal(attempts.filter(Boolean).length,1)
+    assert.equal(calls,2)
+    assert.equal(Number((await read(ids[0])).last_price),90000)
+    assert.equal((await read(ids[1])).refresh_result,'missing')
+    assert.equal(Number((await read(ids[1])).last_price),100000)
+    assert.equal((await query('SELECT * FROM radar_price_points WHERE watch_id=$1 AND alert_from IS NOT NULL',[ids[0]])).rowCount,1)
+    assert.equal(await refreshPackages(fake),undefined)
     assert.equal((await account('/api/admin/commerce')).status,401)
     const bookingBody={offerId,providerId:'sletat',passengers:[{firstName:'QA',lastName:'Tester'}],contact:{email},consent:{termsAccepted:true,termsVersion:'test',privacyVersion:'test'}}
     assert.equal((await account('/api/bookings/preview','POST',bookingBody,{'Idempotency-Key':'preview-'+suffix,'X-CSRF-Token':'wrong'})).status,403)
