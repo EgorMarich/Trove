@@ -25,6 +25,7 @@ export interface RadarWatch {
   status: 'tracking' | 'unavailable' | 'error' | 'expired'
   lastObservedAt: string
   lastCheckedAt: string | null
+  refreshResult?: "matched" | "partial" | "missing" | "ambiguous" | "error" | null
   createdAt: string
   history: RadarPoint[]
 }
@@ -46,6 +47,11 @@ export const statusLabel = (item: RadarWatch, scheduled: boolean) => {
   if (item.status === 'expired') return 'Дата поездки наступила'
   if (item.status === 'unavailable') return 'Точный вариант не найден'
   if (item.status === 'error') return 'Последняя проверка не удалась'
+  if (item.refreshResult === "matched") return "Цена обновлена по результатам поиска"
+  if (item.refreshResult === "missing") return "В последнем поиске тур не найден"
+  if (item.refreshResult === "partial") return "Получили неполный ответ, цену сохранили"
+  if (item.refreshResult === "ambiguous") return "Цены различаются, ждём уточнения"
+  if (item.refreshResult === "error") return "Не удалось обновить цену"
   if (item.mode === 'observed') return 'Ожидаем новое наблюдение'
   return scheduled ? 'Автопроверка включена' : 'Автопроверка выключена'
 }

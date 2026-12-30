@@ -219,6 +219,15 @@ export class SletatProvider implements TravelProvider {
   ) {}
 
   async search(params: SearchParams): Promise<SearchResult> {
+    return this.fetchTours(params)
+  }
+
+  // Background reads must not evict, re-date or replace a visitor's cached offer.
+  async radarSearch(params: SearchParams, nights: number, hotelId?: string) {
+    return this.fetchTours(params, { nights, hotelId })
+  }
+
+  private async fetchTours(params: SearchParams, refresh?: { nights: number; hotelId?: string }): Promise<SearchResult> {
     const [countries, stars, meals] = await Promise.all([
       loadCountries(this.login, this.password),
       loadStars(this.login, this.password),
@@ -236,14 +245,14 @@ export class SletatProvider implements TravelProvider {
 
     const requestId = params.requestId
       ? Number(params.requestId)
-      : await this.startSearch({ ...params, countryIds: searchCountryId ? [searchCountryId] : [] }, stars, meals)
+      : await this.startSearch({ ...params, countryIds: searchCountryId ? [searchCountryId] : [] }, stars, meals, refresh)
 
     const page = params.page ?? 1
     const state = await this.waitForSearch(requestId)
     const { aaData, hotelFacilities } = await this.readResults(requestId, page)
     const items = aaData.filter(row => Array.isArray(row) && positiveAmount(row[IDX.price]) && sletatCurrency(row[IDX.currency]) && /^\d+$/.test(String(row[IDX.sourceId])) && /^\d+$/.test(String(row[IDX.tourId]))).map(row => {
       const offer = mapTour(row, countries.get(Number(row[IDX.countryId])) || String(row[IDX.countryName] || searchCountryName), String(row[IDX.cityFromName] || searchDeparture), hotelFacilities, state.names.get(String(row[IDX.sourceId])))
-      this.cache.set(offer.id, { offer, reference: referenceFromRow(row, requestId) })
+      if (!refresh) this.cache.set(offer.id, { offer, reference: referenceFromRow(row, requestId) })
       return offer
     })
     return { items, requestId, page, hasMore: aaData.length >= PAGE_SIZE, partial: !state.complete || state.partial }
@@ -304,6 +313,7 @@ export class SletatProvider implements TravelProvider {
     params: SearchParams,
     stars: Map<string, number>,
     meals: Map<string, number>,
+    refresh?: { nights: number; hotelId?: string },
   ): Promise<number> {
     const url = new URL(`${BASE}/GetTours`)
     const q = url.searchParams
@@ -319,7 +329,11 @@ export class SletatProvider implements TravelProvider {
     q.set('s_adults', String(guests))
     q.set('s_kids', '0')
 
-    if (params.duration === 'week') {
+    if (refresh) {
+      q.set('s_nightsMin', String(refresh.nights))
+      q.set('s_nightsMax', String(refresh.nights))
+      if (refresh.hotelId) q.set('hotels', refresh.hotelId)
+    } else if (params.duration === 'week') {
       q.set('s_nightsMin', '3')
       q.set('s_nightsMax', '7')
     } else if (params.duration === 'medium') {
@@ -421,4 +435,3 @@ export class SletatProvider implements TravelProvider {
     return null
   }
 }
-

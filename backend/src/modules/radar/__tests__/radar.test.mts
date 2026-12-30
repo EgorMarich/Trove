@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { sletatCandidate, bookingCandidate, bookingDisplayPrice, validBookingReference, travelDate, dropFromAnchor, planObservation, amountOf, type BookingReference } from '../model.ts'
+import { matchPackagePrices, sletatCandidate, bookingCandidate, bookingDisplayPrice, validBookingReference, travelDate, dropFromAnchor, planObservation, amountOf, type BookingReference } from '../model.ts'
 import type { NormalizedTour } from '../../../shared/types/tour'
 
 const date = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0,10)
@@ -85,4 +85,15 @@ test('history and alert anchor: ignore old observations, no duplicate points, ac
   assert.deepEqual(planObservation(98,100,5,before,95,after),{changed:true,alert:true,nextAnchor:95})
   assert.deepEqual(planObservation(95,95,5,before,100,after),{changed:true,alert:false,nextAnchor:95})
   assert.deepEqual(planObservation(100,95,5,before,96,after),{changed:true,alert:false,nextAnchor:95})
+})
+
+test('package refresh isolates other rooms, dates, currency and operators; conflicts stay ambiguous', () => {
+  const base = sletatCandidate(tour())!
+  assert.equal(base.snapshot.hotelId,'456')
+  const cheaper = tour({fullPrice:90000})
+  const others = [tour({room:'Deluxe'}),tour({departureDate:end}),tour({providerOfferId:'999'}),
+    tour({fullPrice:undefined}),tour({currency:'EUR'}),tour({children:1})]
+  assert.equal(matchPackagePrices(others).has(base.fingerprint),false)
+  assert.equal(matchPackagePrices([...others,cheaper,cheaper]).get(base.fingerprint),90000)
+  assert.equal(matchPackagePrices([cheaper,tour(),cheaper]).get(base.fingerprint),null)
 })
