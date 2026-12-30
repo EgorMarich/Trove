@@ -141,11 +141,34 @@ test('affiliate launch: real DB, Redis, API permissions and checkout boundary',a
     assert.equal((await account('/api/admin/commerce/sales','POST',{...sale,partnerId:'level-travel'})).status,409)
     const queued=(await account(inbox)).body.items.find((i:any)=>i.id===first.body.id)
     assert.equal(queued.snapshot.price,123456)
-    const move=(state:string)=>account(inbox+'/'+first.body.id,'POST',{state})
-    assert.equal((await move('closed')).status,409)
-    assert.equal((await move('working')).status,200)
-    assert.equal((await move('closed')).status,200)
+    const endpoint=inbox+'/'+first.body.id
+    const change=(revision:number, extra={})=>account(endpoint,'POST',{
+      revision,owner:userIds[0],agency:'Fixture agency',note:'',outcome:null,...extra})
+    assert.equal((await change(0,{owner:'missing'})).status,409)
+    assert.equal((await change(0,{outcome:'lost',reason:'price'})).status,409)
+    assert.equal((await change(0)).status,200)
+    assert.equal((await account(inbox+'?mine=1&filter=working')).body.items[0].id,first.body.id)
+    const concurrent=await Promise.all([change(1,{note:'Call'}),change(1,{note:'Meeting'})])
+    assert.deepEqual(concurrent.map(r=>r.status).sort(),[200,409])
+    assert.equal((await change(2,{outcome:'lost',reason:'  '})).status,400)
+    const deal={outcome:'sold',sale:'120000.50',commission:'7500.25',currency:'RUB'}
+    assert.equal((await change(2,{...deal,commission:'120001'})).status,400)
+    assert.equal((await change(2,deal)).status,200)
+    assert.equal((await change(3,{note:'late'})).status,409)
     assert.equal((await account(inbox)).body.items.some((i:any)=>i.id===first.body.id),false)
+    const sold=(await account(inbox+'?filter=sold')).body.items[0]
+    assert.equal(sold.commission,deal.commission)
+    const history=(await account(endpoint+'/history')).body.items
+    assert.deepEqual(history.map((e:any)=>e.revision),[3,2,1])
+    assert.equal(history[0].changes.sale,deal.sale)
+    assert.equal(history[2].changes.agency,'Fixture agency')
+    assert.equal((await guest(endpoint+'/history')).status,401)
+    const other=(await query(`INSERT INTO tour_inquiries(offer_id,snapshot,customer_name,channel,contact,note,consent_version)
+      VALUES ($1,'{}','QA','telegram','fixture','','test') RETURNING id`,[offerId])).rows[0].id
+    const loss={owner:userIds[0],agency:'',note:'',revision:0,outcome:null}
+    assert.equal((await account(inbox+'/'+other,'POST',loss)).status,200)
+    assert.equal((await account(inbox+'/'+other,'POST',{...loss,revision:1,outcome:'lost',reason:'Dates changed'})).status,200)
+    assert.equal((await account(inbox+'?filter=lost')).body.items[0].reason,'Dates changed')
     const report=await account('/api/admin/commerce')
     assert.equal(report.status,200)
     assert.ok(report.body.sales.some((r:any)=>r.partner_id==='travelata'&&r.source==='telegram'&&r.status==='confirmed'))

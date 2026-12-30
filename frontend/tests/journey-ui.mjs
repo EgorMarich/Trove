@@ -35,6 +35,10 @@ const fixtures = {
   '/api/tours':{items:selection,total:3,page:1,limit:12,hasMore:false,providers:1,requestedProviders:1},
   '/api/countries':{items:[{id:4,name:'Турция'},{id:40,name:'Египет'}]},
   '/api/content/home':{blocks:[{id:'selected',type:'tours',title:'Туры на море',data:{limit:3}}],promotions:[]},
+  '/api/admin/me':{user:{id:'qa',firstName:'Анна',role:'admin'}},
+  '/api/admin/commerce/inquiries':{me:'qa',staff:[{id:'qa',name:'Анна'}],more:false,items:[{id:'42',offer_id:'package',snapshot:tour,owner_id:'qa',owner_name:'Анна',agency:'Пример',revision:1,customer_name:'Тест',channel:'telegram',contact:'example',state:'working',created_at:'2027-01-03T13:00:00Z'}]},
+  '/api/admin/commerce/inquiries/42/history':{items:[{revision:1,actor_name:'Анна',changes:{note:'Турист уточняет даты'},created_at:'2027-01-03T14:00:00Z'}]},
+  '/api/admin/commerce/inquiries/42':{id:'42',revision:2},
   '/api/tours/package':{item:{...tour,id:'package',images:album},provider:{id:'sletat',name:'Пример',capabilities:{},commerce:{mode:'partner-search'}}},
   '/api/commerce/inquiries/config':{enabled:true},
   '/api/commerce/inquiries':{id:'42'},
@@ -176,6 +180,25 @@ try {
     assert.equal((await sent).postDataJSON().offerId,'package')
     await form.getByText('Заявка №42').waitFor()
     await form.getByText('Готово').click()
+    await page.goto(base+'/admin/login?redirect=/admin/inquiries')
+    await page.locator('.login-card input[autocomplete=username]').fill('qa@example.test')
+    await page.locator('.login-card input[type=password]').fill('fixture-only')
+    await page.locator('.login-card button').click()
+    await page.waitForURL(/admin\/inquiries$/)
+    await page.locator('.crm').waitFor()
+    await page.locator('.crm .row').first().click()
+    const drawer=page.locator('.crm dialog')
+    await drawer.getByText('Турист уточняет даты').waitFor()
+    await drawer.locator('textarea').fill('Отель согласован')
+    await drawer.locator('select[name=outcome]').selectOption('sold')
+    const amounts=drawer.locator('input[inputmode=decimal]')
+    await amounts.first().fill('150000')
+    await amounts.last().fill('7500,25')
+    await snapshot('crm')
+    const edit=page.waitForRequest(r=>r.url().endsWith('/inquiries/42') && r.method()==='POST')
+    await drawer.locator('button[type=submit]').click()
+    assert.equal((await edit).postDataJSON().commission,'7500.25')
+    await page.getByText("Заявка №42 перенесена в архив.").waitFor()
     await page.goto(base+'/tours/resort')
     await page.locator('.switcher span').getByText('1 / 5').waitFor()
     await page.locator('.room-row').waitFor()

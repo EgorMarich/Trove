@@ -38,16 +38,3 @@ export async function submitInquiry(input: NonNullable<ReturnType<typeof parseIn
   return result.rows[0]
 }
 
-export async function inquiryQueue(before: string | null) {
-  const result = await query(`SELECT id, offer_id, snapshot, customer_name, channel, contact, note, state, created_at
-    FROM tour_inquiries WHERE state <> 'closed' AND ($1::bigint IS NULL OR id < $1)
-    ORDER BY id DESC LIMIT 51`, [before])
-  return { items: result.rows.slice(0,50), more: result.rows.length > 50 }
-}
-
-export async function advanceInquiry(id: string, state: 'working' | 'closed') {
-  const result = await query(`UPDATE tour_inquiries SET state=$2, updated_at=now()
-    WHERE id=$1 AND state=$3 RETURNING id`, [id,state,state === 'working' ? 'new' : 'working'])
-  return !!result.rowCount
-}
-
