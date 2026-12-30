@@ -180,11 +180,12 @@ try {
     assert.equal((await sent).postDataJSON().offerId,'package')
     await form.getByText('Заявка №42').waitFor()
     await form.getByText('Готово').click()
-    // Client navigation keeps the test on the intercepted API, including admin middleware.
-    await page.evaluate(()=>{
-      history.pushState({...history.state,current:'/admin/inquiries'},'','/admin/inquiries')
-      window.dispatchEvent(new PopStateEvent('popstate',{state:history.state}))
-    })
+    await page.goto(base+'/admin/login?redirect=/admin/inquiries')
+    await page.locator('.login-card input[autocomplete=username]').fill('qa@example.test')
+    await page.locator('.login-card input[type=password]').fill('fixture-only')
+    await page.locator('.login-card button').click()
+    await page.waitForURL(/admin\/inquiries$/)
+    await page.locator('.crm').waitFor()
     await page.locator('.crm .row').first().click()
     const drawer=page.locator('.crm dialog')
     await drawer.getByText('Турист уточняет даты').waitFor()

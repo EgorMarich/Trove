@@ -17,7 +17,7 @@
     <div class="admin-main">
       <header class="admin-topbar">
         <div><span class="eyebrow">TROVE BACK OFFICE</span><strong>{{ pageTitle }}</strong></div>
-        <div class="admin-account" v-if="admin.user"><span class="avatar">{{ initials }}</span><div><b>{{ admin.user.firstName }}</b><small>{{ admin.user.role }}</small></div><button @click="admin.logout">Выйти</button></div>
+        <div class="admin-account" v-if="admin.user.value"><span class="avatar">{{ initials }}</span><div><b>{{ admin.user.value.firstName }}</b><small>{{ admin.user.value.role }}</small></div><button @click="admin.logout">Выйти</button></div>
       </header>
       <main class="admin-content"><slot /></main>
     </div>

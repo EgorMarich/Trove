@@ -1,3 +1,4 @@
+import { useApi } from "../composables/useApi"
 export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path === '/admin/login') return
   const api = useApi()
