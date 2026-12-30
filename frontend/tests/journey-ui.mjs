@@ -35,6 +35,10 @@ const fixtures = {
   '/api/tours':{items:selection,total:3,page:1,limit:12,hasMore:false,providers:1,requestedProviders:1},
   '/api/countries':{items:[{id:4,name:'Турция'},{id:40,name:'Египет'}]},
   '/api/content/home':{blocks:[{id:'selected',type:'tours',title:'Туры на море',data:{limit:3}}],promotions:[]},
+  '/api/tours/package':{item:{...tour,id:'package',images:album},provider:{id:'sletat',name:'Пример',capabilities:{},commerce:{mode:'partner-search'}}},
+  '/api/commerce/inquiries/config':{enabled:true},
+  '/api/commerce/inquiries':{id:'42'},
+  '/api/commerce/partners':{items:[{id:'travelata',name:'Travelata'}]},
   '/api/tours/resort':{item:offer,provider:{id:'sletat',name:'Пример',capabilities:{details:true},commerce:{mode:'offer-redirect'}}},
   '/api/tours/resort/details':{status:'observed',quote:{amount:141000,currency:'RUB'},transportIncluded:false},
   '/api/hotels/456/rooms':{rooms:[{name:'Двухместный',photos:[album[2]],amenities:['Балкон']}]},
@@ -159,6 +163,19 @@ try {
     await page.locator('.contacts').waitFor()
     await page.goto(base+'/account/bookings')
     await check('trips-'+width,'.trip-bag')
+    await page.goto(base+'/tours/package')
+    await page.locator('.partner-button').first().waitFor()
+    await page.locator('.inquiry .ask').click()
+    const form=page.locator('.inquiry dialog')
+    await form.locator('input[autocomplete=given-name]').fill('QA')
+    await form.locator('input[type=tel]').fill('+79991234567')
+    await form.locator('input[type=checkbox]').check()
+    await snapshot('inquiry')
+    const sent=page.waitForRequest(r=>r.url().endsWith('/api/commerce/inquiries') && r.method()==='POST')
+    await form.locator('.send').click()
+    assert.equal((await sent).postDataJSON().offerId,'package')
+    await form.getByText('Заявка №42').waitFor()
+    await form.getByText('Готово').click()
     await page.goto(base+'/tours/resort')
     await page.locator('.switcher span').getByText('1 / 5').waitFor()
     await page.locator('.room-row').waitFor()

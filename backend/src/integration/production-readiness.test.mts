@@ -41,7 +41,7 @@ test('affiliate launch: real DB, Redis, API permissions and checkout boundary',a
   const originalGetOffer=provider.getOffer.bind(provider)
   const offerId='sletat-fixture-'+suffix
   // Simulate one cached observed package, without querying Sletat or following links.
-  provider.getOffer=async (id)=>id===offerId ? ({id,inventory:'package'} as Awaited<ReturnType<typeof provider.getOffer>>) : null
+  provider.getOffer=async (id)=>id===offerId ? ({id,inventory:'package',price:123456,title:'Fixture'} as Awaited<ReturnType<typeof provider.getOffer>>) : null
   try {
     const guest=client()
     assert.equal((await guest('/api/ready')).status,200)
@@ -49,6 +49,20 @@ test('affiliate launch: real DB, Redis, API permissions and checkout boundary',a
     assert.equal(health.body.payment.provider,null)
     assert.equal(health.body.payment.newRealCheckout,false)
     assert.deepEqual((await guest('/api/commerce/partners')).body,{items:[]})
+    const inbox='/api/admin/commerce/inquiries'
+    const send=(extra={})=>guest('/api/commerce/inquiries','POST',{
+      name:'QA',channel:'phone',contact:'8 (999) 123-45-67',offerId,consent:'selection-v1',price:1,...extra})
+    assert.equal((await guest(inbox)).status,401)
+    assert.equal((await send()).status,503)
+    process.env.TOUR_INQUIRIES_ENABLED='true'
+    assert.equal((await send({consent:false})).status,400)
+    assert.equal((await send({contact:'bad'})).status,400)
+    assert.equal((await send({offerId:'expired'})).status,409)
+    const [first,retry]=await Promise.all([send(),send({contact:'+79991234567'})])
+    assert.equal(first.status,201)
+    assert.deepEqual(Object.keys(first.body),['id'])
+    assert.deepEqual(first.body,retry.body)
+    process.env.TOUR_INQUIRIES_ENABLED='false'
     assert.equal((await guest('/api/admin/commerce')).status,401)
     assert.equal((await guest('/api/admin/conversion')).status,401)
     const conversion={id:randomUUID(),source:'telegram',medium:'social',campaign:'qa-'+suffix}
@@ -119,11 +133,19 @@ test('affiliate launch: real DB, Redis, API permissions and checkout boundary',a
     await query("UPDATE users SET role='manager' WHERE id=$1",[userIds[0]])
     assert.equal((await account('/api/admin/commerce')).status,403)
     assert.equal((await account('/api/admin/conversion')).status,403)
+    assert.equal((await account(inbox)).status,403)
     await query("UPDATE users SET role='admin' WHERE id=$1",[userIds[0]])
     const sale={partnerId:'travelata',clickId:click.body.clickId,orderId:'fixture-'+suffix,status:'confirmed',currency:'RUB',commission:'10.50'}
     assert.equal((await account('/api/admin/commerce/sales','POST',sale)).status,200)
     assert.equal((await account('/api/admin/commerce/sales','POST',sale)).status,200)
     assert.equal((await account('/api/admin/commerce/sales','POST',{...sale,partnerId:'level-travel'})).status,409)
+    const queued=(await account(inbox)).body.items.find((i:any)=>i.id===first.body.id)
+    assert.equal(queued.snapshot.price,123456)
+    const move=(state:string)=>account(inbox+'/'+first.body.id,'POST',{state})
+    assert.equal((await move('closed')).status,409)
+    assert.equal((await move('working')).status,200)
+    assert.equal((await move('closed')).status,200)
+    assert.equal((await account(inbox)).body.items.some((i:any)=>i.id===first.body.id),false)
     const report=await account('/api/admin/commerce')
     assert.equal(report.status,200)
     assert.ok(report.body.sales.some((r:any)=>r.partner_id==='travelata'&&r.source==='telegram'&&r.status==='confirmed'))

@@ -7,6 +7,7 @@
         <button class="btn" :disabled="loading" @click="load">Обновить</button>
       </div>
     </div>
+    <InquiryQueue />
     <p v-if="error" class="message error" role="alert">{{ error }}</p>
     <p v-if="loading" role="status">Загрузка отчёта…</p>
     <template v-if="report">
@@ -50,6 +51,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import InquiryQueue from "../../../features/commerce/ui/InquiryQueue.vue"
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 type Status = 'pending' | 'confirmed' | 'rejected'
 type Click = { id: string; partner_id: string; source: string; created_at: string }

@@ -38,6 +38,7 @@
         </a>
         <PartnerSearch v-else-if="mode === 'partner-search'" :offer-id="tour.id" @availability="partners = $event"/>
         <NuxtLink v-else class="primary" :to="travelLink('/tours')">Вернуться к поиску <Search :size="17"/></NuxtLink>
+        <TourInquiry v-if="providerId === 'sletat' && mode === 'partner-search'" :tour="tour" />
         <small v-if="canRedirect">Перед оплатой проверьте цену, багаж и условия отмены у оператора.</small>
         <small v-else-if="mode !== 'partner-search' && !unavailable">Бронирование этого предложения пока недоступно.</small>
       </div>
@@ -71,6 +72,7 @@ import type { OfferDetails, Tour } from '../../../types/tours'
 import { useApi } from '../../../composables/useApi'
 import { useTravelNavigation } from '../../../composables/useTravelNavigation'
 import RadarWatchButton from '../../radar/ui/RadarWatchButton.vue'
+import TourInquiry from "../../commerce/ui/TourInquiry.vue"
 import PartnerSearch from '../../commerce/ui/PartnerSearch.vue'
 import { checkedQuote, offerPrice, priceDate, webUrl } from '../model/presentation'
 
