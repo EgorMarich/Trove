@@ -31,7 +31,11 @@ const selection = ['Сосновая бухта', 'Южный берег', 'Се
   children:0, fullPrice:148900+i*12000, duration:7+i, meal:i===1?'BB':'AI',
   priceUpdatedAt:'2026-12-29T01:00:00Z',
 }))
+const historyPoints=[181000,172000,184000,168500,170600,159000,159900,148900].map((amount,i)=>({
+  observedAt:'2026-12-'+(15+i*2)+'T01:00:00Z',amount,
+}))
 const fixtures = {
+  '/api/tours/resort/history':{observedAt:offer.priceUpdatedAt,currency:'RUB',basis:'offer',points:historyPoints},
   '/api/tours':{items:selection,total:3,page:1,limit:12,hasMore:false,providers:1,requestedProviders:1},
   '/api/countries':{items:[{id:4,name:'Турция'},{id:40,name:'Египет'}]},
   '/api/content/home':{blocks:[{id:'selected',type:'tours',title:'Туры на море',data:{limit:3}}],promotions:[]},
@@ -52,7 +56,8 @@ const fixtures = {
   '/api/me/personalization':{favorites:['a','b'],preferences:{destinations:[]},viewed:[],savedSearches:
     ['Анталья','Дубай','Пхукет'].map((name,i)=>({name,id:String(i),params:{guests:2,departure:'Москва',dateFrom:'2027-05-10'}}))},
   '/api/me/loyalty':{item:{bookingsCount:3,label:'Путешественник',personalDiscountPercent:5,totalSavings:24000,nextLevelBookings:4}},
-  '/api/me/radar':{items:[],alerts:[],unread:2},
+  '/api/me/radar':{items:[{id:'p1',providerId:'sletat',offerId:'resort',currency:'RUB',mode:'observed',status:'tracking',
+    initialPrice:181000,lastPrice:148900,lastObservedAt:offer.priceUpdatedAt,threshold:5,basis:'offer',snapshot:offer,history:historyPoints}],alerts:[],unread:2},
   '/api/telegram/status':{enabled:true},
   '/api/tours/fixture':{item:tour,provider:{id:'fixture',name:'Тест',capabilities:{},commerce:{nativeCheckout:true}}},
   '/api/payments/intents/fixture/reconcile':{item:{status:'failed',amount:148900,currency:'RUB'}}
@@ -186,6 +191,7 @@ try {
     await page.locator('.identity').click()
     await page.locator('.contacts').waitFor()
     await page.goto(base+'/account/radar')
+    await page.locator('.watch-card .price-history .plot').waitFor()
     await page.locator('.catch .top .create').click()
     const smartDialog=page.locator('.catch dialog')
     await smartDialog.getByLabel('Добавить страну').selectOption({label:'Турция'})
@@ -290,6 +296,21 @@ try {
     await page.locator('.price-row').getByText('После проверки').waitFor()
     assert.match(await page.locator('.price-value').textContent(),/141\s000/)
     assert.equal(await page.locator('.itinerary').count(),0)
+    const chart=page.locator('#tour-prices .price-history')
+    const plot=chart.getByRole('slider')
+    await plot.scrollIntoViewIfNeeded()
+    await plot.press('Home')
+    assert.equal(await plot.getAttribute('aria-valuenow'),'1')
+    await plot.press('ArrowRight')
+    assert.equal(await plot.getAttribute('aria-valuenow'),'2')
+    await plot.press('End')
+    assert.match(await chart.locator('.focus-price strong').innerText(),/148\s900/)
+    await check('prices-'+width,'#tour-prices')
+    if(mobile) await plot.tap({position:{x:5,y:30}})
+    else await plot.hover({position:{x:5,y:30}})
+    assert.equal(await plot.getAttribute('aria-valuenow'),'1')
+    await chart.locator('summary').click()
+    assert.equal(await chart.locator('li').count(),8)
     await page.locator('.radar-toggle').click()
     await page.locator('#tour-watch select').waitFor()
     await page.goto(base+'/tours/minimal')

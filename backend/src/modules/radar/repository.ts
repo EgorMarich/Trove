@@ -1,3 +1,5 @@
+import { saveOfferPrices } from './offer-prices'
+import { logger } from '../../infrastructure/observability/logger'
 import { enqueueRadar } from '../telegram/radar-alerts'
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
@@ -83,7 +85,7 @@ export async function listWatches(userId: string) {
     query<PointRow>(`SELECT id,watch_id,amount,observed_at,alert_from,read_at FROM (
       SELECT p.*,row_number() OVER(PARTITION BY watch_id ORDER BY observed_at DESC,id DESC) AS rn
       FROM radar_price_points p WHERE watch_id=ANY($1::text[])
-    ) series WHERE rn<=12 ORDER BY observed_at ASC,id ASC`, [ids]),
+    ) series WHERE rn<=100 ORDER BY observed_at ASC,id ASC`, [ids]),
     query<PointRow>('SELECT * FROM radar_price_points WHERE watch_id=ANY($1::text[]) AND alert_from IS NOT NULL ORDER BY observed_at DESC,id DESC LIMIT 20', [ids]),
     query<{ count: string }>('SELECT count(*) AS count FROM radar_price_points WHERE watch_id=ANY($1::text[]) AND alert_from IS NOT NULL AND read_at IS NULL', [ids]),
   ])
@@ -139,6 +141,9 @@ export async function recordObserved(items: Candidate[]) {
   for (const key of ambiguous) byKey.delete(key)
   const keys = [...byKey.keys()]
   if (!keys.length) return
+  // The optional public series must never block private alert delivery on a storage error.
+  await saveOfferPrices([...byKey.values()].filter(item=>item.providerId==='sletat'))
+    .catch(()=>logger.error('offer price history unavailable', {}))
   const matches = await query<{id: string; fingerprint: string}>(`
     SELECT w.id,w.fingerprint FROM radar_watches w JOIN users u ON u.id=w.user_id AND u.status='active'
     WHERE w.mode='observed' AND w.fingerprint=ANY($1::text[])
@@ -214,7 +219,8 @@ export async function claimPackageSearch() {
 }
 
 export async function finishPackageSearch(token:string, at:string, prices:Map<string,number|null>, failure?:'partial'|'error') {
-  return withTransaction(async client => {
+  const observations=new Map<string,number>()
+  const summary=await withTransaction(async client => {
     const { rows } = await client.query<WatchRow>(`
       SELECT w.* FROM radar_watches w JOIN users u ON u.id=w.user_id AND u.status='active'
       WHERE w.lease_token=$1 AND w.provider_id='sletat' AND w.mode='observed'
@@ -231,6 +237,7 @@ export async function finishPackageSearch(token:string, at:string, prices:Map<st
       const result:RefreshResult = failure ?? (amount === null ? 'ambiguous' : amount === undefined ? 'missing' : 'matched')
       if (result === 'matched' && typeof amount === 'number') {
         await recordPrice(client,row,amount,at,false)
+        observations.set(row.fingerprint,amount)
         matched++
       }
       await client.query(`UPDATE radar_watches SET refresh_result=$2, last_checked_at=now(), lease_token=NULL
@@ -238,4 +245,7 @@ export async function finishPackageSearch(token:string, at:string, prices:Map<st
     }
     return { checked:rows.length, matched, failure }
   })
+  await saveOfferPrices([...observations].map(([fingerprint,amount])=>({fingerprint,amount,observedAt:at})))
+    .catch(()=>logger.error('background offer price history unavailable', {}))
+  return summary
 }

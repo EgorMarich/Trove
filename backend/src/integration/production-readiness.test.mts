@@ -163,6 +163,34 @@ test('affiliate launch: real DB, Redis, API permissions and checkout boundary',a
     assert.equal(Number((await read(ids[1])).last_price),100000)
     assert.equal((await query('SELECT * FROM radar_price_points WHERE watch_id=$1 AND alert_from IS NOT NULL',[ids[0]])).rowCount,1)
     assert.equal(await refreshPackages(fake),undefined)
+    // History is public only through the exact active provider quote.
+    const {recordObserved}=await import('../modules/radar/repository')
+    const {offerPrices}=await import('../modules/radar/offer-prices')
+    const fingerprint=sletatCandidate(pkg as any)!.fingerprint
+    assert.equal(Number((await query('SELECT last_amount FROM offer_prices WHERE fingerprint=$1',[fingerprint])).rows[0].last_amount),90000)
+    const distinct={...pkg,id:'sletat-22-55',providerOfferId:'22:55',inventory:'package'}
+    const instant=Date.now()-400000
+    const sample=(amount:number,offset:number)=>sletatCandidate({...distinct,price:amount,priceUpdatedAt:new Date(instant+offset).toISOString()} as any)!
+    await recordObserved([sample(90000,1)])
+    await recordObserved([sample(90000,4)])
+    await recordObserved([sample(111000,3)])
+    await recordObserved([sample(91000,5),sample(82000,5)])
+    await recordObserved([sample(89000,6)])
+    await recordObserved([{...sample(40000,7),fingerprint:'another-room'}])
+    const offerNow={...distinct,price:85000,priceUpdatedAt:new Date(instant+8).toISOString()}
+    const prevGet=provider.getOffer
+    provider.getOffer=async id=>id===distinct.id ? offerNow as any : prevGet(id)
+    const path='/api/tours/'+distinct.id+'/history?seenAt='
+    assert.deepEqual((await guest(path+'wrong')).body.points,[])
+    const series=(await guest(path+encodeURIComponent(offerNow.priceUpdatedAt))).body
+    assert.deepEqual(series.points.map((p:any)=>p.amount),[90000,89000,85000])
+    assert.deepEqual(Object.keys(series.points[0]).sort(),['amount','observedAt'])
+    assert.deepEqual((await offerPrices(sample(90000,4))).points.map(p=>p.amount),[90000])
+    for(let i=10;i<112;i++) await recordObserved([sample(90000+i,i)])
+    const historyCap=await offerPrices(sample(90111,112))
+    assert.equal(historyCap.points.length,100)
+    assert.equal(historyCap.points[0].amount,90012)
+    provider.getOffer=prevGet
     const { refreshSmart }=await import('../modules/radar/smart')
     const smart='/api/me/smart-searches'
     const conditions={countries:['Турция','Египет'],departure:'Москва',from:departureDate,to:departureDate,
