@@ -3,6 +3,7 @@ import { requestConfirmation, applyMailLink } from './modules/communications/mai
 import { choices } from './modules/communications/choices'
 import { publicContactDeliveryAvailable, registrationResponse } from './modules/auth/public-policy'
 import { rateLimitIdentity } from './modules/security/client-ip'
+import { accepting, parseInquiry, submitInquiry } from './modules/commerce/inquiries'
 import { commerceMode, parseClick } from './modules/commerce/model'
 import { createCommerceClick, listCommercePartners } from './modules/commerce/service'
 import { recordBannerEvent } from './modules/content/service'
@@ -142,6 +143,25 @@ api.post('/auth/telegram/link/confirm', bodyLimit({ maxSize: 4096 }), async c =>
   const body = await c.req.json().catch(() => null)
   if (!body || typeof body.id !== 'string' || !/^[A-Za-z0-9_-]{24}$/.test(body.id)) return c.json({ error: 'INVALID_INPUT' }, 400)
   try { return c.json(await confirmLink(telegram, await currentUser(c), body.id)) } catch (error) { return telegramFailure(c, error) }
+})
+
+api.get('/commerce/inquiries/config', c => {
+  c.header('Cache-Control', 'no-store')
+  return c.json({ enabled: accepting() })
+})
+api.post('/commerce/inquiries', bodyLimit({ maxSize: 4096 }), async c => {
+  c.header('Cache-Control', 'no-store')
+  if (!accepting()) return c.json({ error: 'INQUIRIES_DISABLED' }, 503)
+  if (c.req.header('origin') && c.req.header('origin') !== allowedOrigin) return c.json({ error: 'FORBIDDEN' }, 403)
+  const limited = await tooMany(c, 'inquiry', 6, 15*60_000)
+  if (limited) return limited
+  const input = parseInquiry(await c.req.json().catch(() => null))
+  if (!input) return c.json({ error: 'INVALID_INPUT' }, 400)
+  try {
+    const item = await submitInquiry(input)
+    if (!item) return c.json({ error: 'OFFER_UNAVAILABLE' }, 409)
+    return c.json({ id: item.id }, 201)
+  } catch { return c.json({ error: 'INQUIRIES_UNAVAILABLE' }, 503) }
 })
 
 api.get('/commerce/partners', c => {
@@ -542,4 +562,3 @@ api.post('/auth/reset-password',async(c)=>{const limited=await tooMany(c,'reset-
 
 export type AppType = typeof app
 export default app
-

@@ -1,6 +1,7 @@
 import { conversionReport } from '../analytics/conversion-service'
 import { reportDays } from '../analytics/conversion-model'
 import { bodyLimit } from 'hono/body-limit'
+import { inquiryQueue, advanceInquiry } from '../commerce/inquiries'
 import { parseSale } from '../commerce/model'
 import { commerceReport, recordCommerceSale } from '../commerce/service'
 import { validPromotion, validBlock } from '../content/validation'
@@ -51,6 +52,26 @@ adminRoutes.get('/conversion', async c => {
   try { return c.json(await conversionReport(days)) }
   catch { return c.json({ error: 'CONVERSION_UNAVAILABLE' }, 503) }
 })
+adminRoutes.get('/commerce/inquiries', async c => {
+  c.header('Cache-Control', 'private, no-store')
+  if ((c as any).get('adminUser')?.role !== 'admin') return denied(c)
+  const before = c.req.query('before')
+  if (before !== undefined && !/^[1-9][0-9]{0,17}$/.test(before)) return c.json({ error: 'INVALID_CURSOR' }, 400)
+  try { return c.json(await inquiryQueue(before ?? null)) }
+  catch { return c.json({ error: 'INQUIRIES_UNAVAILABLE' }, 503) }
+})
+adminRoutes.post('/commerce/inquiries/:id', bodyLimit({ maxSize: 256 }), async c => {
+  c.header('Cache-Control', 'no-store')
+  if ((c as any).get('adminUser')?.role !== 'admin') return denied(c)
+  const id = c.req.param('id')
+  const state = (await c.req.json().catch(() => null))?.state
+  if (!/^[1-9][0-9]{0,17}$/.test(id) || (state !== 'working' && state !== 'closed')) return c.json({ error:'INVALID_INPUT' },400)
+  try {
+    if (!await advanceInquiry(id,state)) return c.json({ error:'STATE_CONFLICT' },409)
+    return c.json({ id,state })
+  } catch { return c.json({ error:'INQUIRIES_UNAVAILABLE' },503) }
+})
+
 adminRoutes.get('/commerce', async c => {
   const user = (c as any).get('adminUser')
   if (user?.role !== 'admin') return denied(c)
