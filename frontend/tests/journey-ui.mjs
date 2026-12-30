@@ -52,7 +52,7 @@ const fixtures = {
   '/api/me/personalization':{favorites:['a','b'],preferences:{destinations:[]},viewed:[],savedSearches:
     ['Анталья','Дубай','Пхукет'].map((name,i)=>({name,id:String(i),params:{guests:2,departure:'Москва',dateFrom:'2027-05-10'}}))},
   '/api/me/loyalty':{item:{bookingsCount:3,label:'Путешественник',personalDiscountPercent:5,totalSavings:24000,nextLevelBookings:4}},
-  '/api/me/radar':{items:[{}],unread:2},
+  '/api/me/radar':{items:[],alerts:[],unread:2},
   '/api/telegram/status':{enabled:true},
   '/api/tours/fixture':{item:tour,provider:{id:'fixture',name:'Тест',capabilities:{},commerce:{nativeCheckout:true}}},
   '/api/payments/intents/fixture/reconcile':{item:{status:'failed',amount:148900,currency:'RUB'}}
@@ -67,6 +67,7 @@ try {
   }
   browser=await chromium.launch({channel:'chrome',headless:true})
   const page=await browser.newPage({hasTouch:true,locale:'ru-RU'})
+  let smartItems=[]
   const errors=[]
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
   page.setDefaultTimeout(7500)
@@ -77,6 +78,15 @@ try {
       if (!color) return route.fulfill({ status:404, body:'' })
       return route.fulfill({ contentType:'image/svg+xml', body:
         '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="500"><rect width="600" height="500" fill="'+color+'"/></svg>' })
+    }
+    if(url.pathname==='/api/me/smart-searches'){
+      if(route.request().method()==='POST'){
+        const criteria=route.request().postDataJSON()
+        smartItems=[{criteria,id:'qa',jobs:[],hits:[{id:'one',unread:true,found_at:new Date().toISOString(),
+          offer:{country:'Турция',city:'Анталья',date:criteria.from,nights:8,stars:5,meal:'AI',hotel:'Пример отеля',room:'Стандарт',amount:108000}}]}]
+        return route.fulfill({json:{created:true}})
+      }
+      return route.fulfill({json:{items:smartItems,enabled:true}})
     }
     if (url.pathname.startsWith('/api/')) return route.fulfill({json:fixtures[url.pathname] || {items:[]},
       headers:{'Access-Control-Allow-Origin':base,'Access-Control-Allow-Credentials':'true'}})
@@ -165,6 +175,26 @@ try {
     await page.locator('.club[aria-expanded=true]').waitFor()
     await page.locator('.identity').click()
     await page.locator('.contacts').waitFor()
+    await page.goto(base+'/account/radar')
+    await page.locator('.catch .top .create').click()
+    const smartDialog=page.locator('.catch dialog')
+    await smartDialog.getByLabel('Добавить страну').selectOption({label:'Турция'})
+    await smartDialog.getByLabel('Добавить страну').selectOption({label:'Египет'})
+    const future=days=>new Date(Date.now()+days*86400000).toISOString().slice(0,10)
+    await smartDialog.locator('[name=from]').fill(future(10))
+    await smartDialog.locator('[name=to]').fill(future(30))
+    await smartDialog.locator('[type=checkbox]').check()
+    await snapshot('smart')
+    assert.ok(await smartDialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1))
+    const sentSmart=page.waitForRequest(r=>r.url().endsWith('/smart-searches') && r.method()==='POST')
+    await smartDialog.locator('button[type=submit]').click()
+    const criteria=(await sentSmart).postDataJSON()
+    assert.deepEqual(criteria.countries,['Турция','Египет'])
+    assert.equal(criteria.allInclusive,true)
+    await page.getByText('Подписка сохранена.').waitFor()
+    await page.locator('.catch .hit a').waitFor()
+    await page.locator('.catch').scrollIntoViewIfNeeded()
+    await snapshot('smart-result')
     await page.goto(base+'/account/bookings')
     await check('trips-'+width,'.trip-bag')
     await page.goto(base+'/tours/package')

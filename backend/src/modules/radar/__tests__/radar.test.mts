@@ -97,3 +97,19 @@ test('package refresh isolates other rooms, dates, currency and operators; confl
   assert.equal(matchPackagePrices([...others,cheaper,cheaper]).get(base.fingerprint),90000)
   assert.equal(matchPackagePrices([cheaper,tour(),cheaper]).get(base.fingerprint),null)
 })
+
+import { bestMatches, parseCriteria } from '../smart-model.ts'
+test('smart search validates limits, full group price, meals, departure, guests and stars',()=>{
+  const criteria=parseCriteria({countries:['Турция'],departure:'Москва',from:start,to:end,
+    min:7,max:12,adults:2,budget:105000,stars:4,allInclusive:true})!
+  assert.ok(criteria)
+  for(const patch of [{min:15},{from:end,to:start},{adults:0},{countries:[]},{budget:0},{stars:6},{to:date(52)}])
+    assert.equal(parseCriteria({...criteria,...patch}),null)
+  const offer=tour({inventory:'package',tags:['4*']})
+  const match=(items:NormalizedTour[])=>bestMatches(items,criteria,'Турция')
+  assert.equal(match([offer,offer]).length,1)
+  for(const patch of [{inventory:'hotel'},{tags:['3*']},{meal:'HB'},{fullPrice:105001},{fullPrice:undefined},
+    {adults:1},{duration:13},{departureDate:date(19)},{departure:'Казань'},{destination:'Египет'},{currency:'USD'}])
+    assert.equal(match([{...offer,...patch} as NormalizedTour]).length,0)
+  assert.equal(match([offer,{...offer,fullPrice:110000}]).length,0)
+})

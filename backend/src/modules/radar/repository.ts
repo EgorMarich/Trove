@@ -208,7 +208,7 @@ export async function claimPackageSearch() {
         FROM due WHERE w.id=due.id AND due.criteria=(SELECT criteria FROM due ORDER BY due_at,id LIMIT 1)
         RETURNING w.*`, [token])
     if (!rows.length) return null
-    await client.query("UPDATE radar_sletat_gate SET available_at=now()+interval '15 minutes'")
+    await client.query("UPDATE radar_sletat_gate SET last_smart=false, available_at=now()+interval '15 minutes'")
     return { token, snapshot:rows[0].snapshot }
   })
 }

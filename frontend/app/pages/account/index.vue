@@ -15,7 +15,7 @@
           <button type="button" :aria-current="!profileOpen ? 'page' : undefined" @click="showProfile(false)"><LayoutGrid/>Обзор</button>
           <NuxtLink to="/account/bookings"><BriefcaseBusiness/>Мои поездки</NuxtLink>
           <NuxtLink to="/favorites"><Heart/>Избранное<span v-if="info && info.favorites.length">{{ info.favorites.length }}</span></NuxtLink>
-          <NuxtLink to="/account/radar"><Radar/>Радар<span v-if="radar?.unread" class="count">{{ radar.unread }}</span></NuxtLink>
+          <NuxtLink to="/account/radar"><Radar/>Радар<span v-if="radar && (radar.unread || radar.smartUnread)" class="count">{{ radar.unread + (radar.smartUnread || 0) }}</span></NuxtLink>
           <hr>
           <button type="button" :aria-current="profileOpen ? 'page' : undefined" @click="showProfile(true)"><UserRound/>Профиль</button>
           <NuxtLink to="/account/communications"><Bell/>Уведомления</NuxtLink>
@@ -55,12 +55,13 @@
             </div>
             <div class="feature-copy">
               <span class="radar-label"><Radar :size="18"/> Trove Radar</span>
-              <h2>{{ radar?.unread ? 'Цена снизилась' : radar?.items.length ? 'Туры на радаре' : 'Отслеживание цены' }}</h2>
-              <p v-if="radar?.unread">Новых уведомлений о снижении цены — {{ radar.unread }}.</p>
+              <h2>{{ radar?.smartUnread ? 'Нашли туры' : radar?.unread ? 'Цена снизилась' : radar?.items.length ? 'Туры на радаре' : 'Отслеживание цены' }}</h2>
+              <p v-if="radar?.smartUnread">Новых совпадений по вашим условиям — {{ radar.smartUnread }}.</p>
+              <p v-else-if="radar?.unread">Новых уведомлений о снижении цены — {{ radar.unread }}.</p>
               <p v-else-if="radar?.items.length">В Радаре можно посмотреть историю изменения цен.</p>
-              <p v-else>Добавьте тур в Радар, чтобы узнать, когда он подешевеет.</p>
-              <NuxtLink class="journey-action light travel-press" :to="radar && !radar.items.length ? '/tours' : '/account/radar'">
-                {{ radar && !radar.items.length ? 'Выбрать тур' : 'Открыть Радар' }} <ArrowRight :size="17"/>
+              <p v-else>Задайте условия поездки или следите за ценой конкретного тура.</p>
+              <NuxtLink class="journey-action light travel-press" to="/account/radar">
+                Открыть Радар <ArrowRight :size="17"/>
               </NuxtLink>
             </div>
           </section>
