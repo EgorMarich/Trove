@@ -30,6 +30,7 @@ export interface RadarWatch {
   history: RadarPoint[]
 }
 export interface RadarResponse {
+  smartUnread?: number
   items: RadarWatch[]
   alerts: RadarPoint[]
   unread: number

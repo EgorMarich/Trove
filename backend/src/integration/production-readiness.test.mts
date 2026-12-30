@@ -163,6 +163,38 @@ test('affiliate launch: real DB, Redis, API permissions and checkout boundary',a
     assert.equal(Number((await read(ids[1])).last_price),100000)
     assert.equal((await query('SELECT * FROM radar_price_points WHERE watch_id=$1 AND alert_from IS NOT NULL',[ids[0]])).rowCount,1)
     assert.equal(await refreshPackages(fake),undefined)
+    const { refreshSmart }=await import('../modules/radar/smart')
+    const smart='/api/me/smart-searches'
+    const conditions={countries:['Турция','Египет'],departure:'Москва',from:departureDate,to:departureDate,
+      min:7,max:12,adults:2,budget:110000,stars:4,allInclusive:true}
+    assert.equal((await guest(smart)).status,401)
+    assert.equal((await account(smart,'POST',{...conditions,min:13})).status,400)
+    const sub=await account(smart,'POST',conditions)
+    assert.equal(sub.status,201)
+    const repeated=await account(smart,'POST',{...conditions,countries:['Египет','Турция']})
+    assert.equal(repeated.body.id,sub.body.id)
+    const smartProvider={smartSearch:async (params:any,min:number,max:number)=>{
+      assert.equal(min,7)
+      assert.equal(max,12)
+      return {page:1,items:[{...cheap,inventory:'package',destination:params.destination,tags:['5*'],fullPrice:95000} as any],
+        requestId:1,hasMore:false,partial:false}
+    }}
+    assert.equal(await refreshSmart(smartProvider),undefined)
+    for (let round=0;round<2;round++) {
+      await unlock()
+      assert.equal((await refreshSmart(smartProvider))?.matches,1)
+    }
+    const mine=(await account(smart)).body.items[0]
+    assert.equal(mine.hits.length,2)
+    assert.equal((await account('/api/me/radar')).body.smartUnread,2)
+    assert.equal((await guest(smart+'/'+mine.id,'DELETE')).status,401)
+    assert.equal((await account(smart+'/'+mine.id,'POST')).status,200)
+    await query("UPDATE smart_jobs SET due_at=now()")
+    await unlock()
+    await refreshSmart(smartProvider)
+    assert.equal((await account('/api/me/radar')).body.smartUnread,0)
+    assert.equal((await account(smart+'/'+mine.id,'DELETE')).status,200)
+    assert.deepEqual((await account(smart)).body.items,[])
     assert.equal((await account('/api/admin/commerce')).status,401)
     const bookingBody={offerId,providerId:'sletat',passengers:[{firstName:'QA',lastName:'Tester'}],contact:{email},consent:{termsAccepted:true,termsVersion:'test',privacyVersion:'test'}}
     assert.equal((await account('/api/bookings/preview','POST',bookingBody,{'Idempotency-Key':'preview-'+suffix,'X-CSRF-Token':'wrong'})).status,403)

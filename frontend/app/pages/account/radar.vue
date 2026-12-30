@@ -14,9 +14,10 @@
       <h2>Radar недоступен</h2><p>{{ error }}</p><button class="secondary" @click="load">Попробовать снова</button>
     </div>
     <template v-else-if="data">
+      <SmartSearch @changed="load" />
       <section class="stats">
-        <div><span>Отслеживается</span><strong>{{ data.items.length }} / 10</strong></div>
-        <div><span>Новые сигналы</span><strong>{{ data.unread }}</strong></div>
+        <div><span>Отдельные туры</span><strong>{{ data.items.length }} / 10</strong></div>
+        <div><span>Снижения цены</span><strong>{{ data.unread }}</strong></div>
         <div class="stats-actions"><button class="secondary" :disabled="updating" @click="load"><RefreshCw :size="16" /> Обновить</button><NuxtLink :to="travelLink('/tours')" class="primary">Найти тур <ArrowRight :size="16" /></NuxtLink></div>
       </section>
       <p v-if="error" role="alert" class="message">{{ error }}</p>
@@ -30,7 +31,7 @@
       </section>
       <section v-if="!data.items.length" class="empty">
         <img src="/images/bagage.png" alt="" />
-        <h2>Ни одного тура на радаре</h2>
+        <h2>Вы пока не следите за ценой конкретного тура</h2>
         <p>Откройте предложение в каталоге и нажмите «Следить за ценой».</p>
         <NuxtLink :to="travelLink('/tours')" class="primary">Выбрать путешествие <ArrowRight :size="17" /></NuxtLink>
       </section>
@@ -81,6 +82,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import SmartSearch from "../../../features/radar/ui/SmartSearch.vue"
 import TravelSticker from '../../../shared/ui/motion/TravelSticker.vue'
 import NotificationChoices from '../../../features/radar/ui/NotificationChoices.vue'
 import { useTravelNavigation } from '@composables/useTravelNavigation'

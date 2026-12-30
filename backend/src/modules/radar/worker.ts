@@ -1,3 +1,4 @@
+import { smartEnabled, preferSmart, runSmartSearch } from './smart'
 import { logger } from '../../infrastructure/observability/logger'
 import { runRadarChecks, scheduledChecksEnabled } from './service'
 import { packageChecksEnabled, runPackageRefresh } from './package-refresh'
@@ -21,8 +22,11 @@ export function startRadarWorker() {
     const count = await runRadarChecks()
     if (count) logger.info('radar price checks processed', { count })
   }))
-  if (packageChecksEnabled()) stops.push(schedule(async function packages() {
-    const result = await runPackageRefresh()
+  if (packageChecksEnabled() || smartEnabled()) stops.push(schedule(async function packages() {
+    const smartFirst = smartEnabled() && (!packageChecksEnabled() || await preferSmart())
+    const result = smartFirst
+      ? await runSmartSearch() ?? await runPackageRefresh()
+      : await runPackageRefresh() ?? await runSmartSearch()
     if (result) logger.info('radar package search processed', result)
   }))
   return async () => { await Promise.all(stops.map(stop=>stop())) }

@@ -227,7 +227,11 @@ export class SletatProvider implements TravelProvider {
     return this.fetchTours(params, { nights, hotelId })
   }
 
-  private async fetchTours(params: SearchParams, refresh?: { nights: number; hotelId?: string }): Promise<SearchResult> {
+  async smartSearch(params: SearchParams, nights: number, maxNights: number) {
+    return this.fetchTours(params, { nights, maxNights })
+  }
+
+  private async fetchTours(params: SearchParams, refresh?: { nights: number; maxNights?: number; hotelId?: string }): Promise<SearchResult> {
     const [countries, stars, meals] = await Promise.all([
       loadCountries(this.login, this.password),
       loadStars(this.login, this.password),
@@ -313,7 +317,7 @@ export class SletatProvider implements TravelProvider {
     params: SearchParams,
     stars: Map<string, number>,
     meals: Map<string, number>,
-    refresh?: { nights: number; hotelId?: string },
+    refresh?: { nights: number; maxNights?: number; hotelId?: string },
   ): Promise<number> {
     const url = new URL(`${BASE}/GetTours`)
     const q = url.searchParams
@@ -331,7 +335,7 @@ export class SletatProvider implements TravelProvider {
 
     if (refresh) {
       q.set('s_nightsMin', String(refresh.nights))
-      q.set('s_nightsMax', String(refresh.nights))
+      q.set('s_nightsMax', String(refresh.maxNights ?? refresh.nights))
       if (refresh.hotelId) q.set('hotels', refresh.hotelId)
     } else if (params.duration === 'week') {
       q.set('s_nightsMin', '3')

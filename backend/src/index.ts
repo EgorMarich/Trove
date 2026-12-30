@@ -1,3 +1,5 @@
+import { parseCriteria } from './modules/radar/smart-model'
+import { subscribe, smartList, updateSmart, smartUnread } from './modules/radar/smart'
 import { savedSearches, saveSearch, removeSearch } from './modules/personalization/searches'
 import { requestConfirmation, applyMailLink } from './modules/communications/mail'
 import { choices } from './modules/communications/choices'
@@ -400,12 +402,43 @@ api.get('/auth/me',async(c)=>{const active=await currentUser(c);if(!active?.user
 
 api.get('/me/loyalty',async(c)=>{ const user=await requireUser(c); if(!user)return c.json({error:'UNAUTHORIZED'},401); return c.json({item:getLoyaltyProfile(await bookingStore.findByUser(user.id),user.id)}) })
 // Account-owned price watches. Public searches supply observations; clients never submit prices.
+api.get('/me/smart-searches', async c=>{
+  c.header('Cache-Control','private, no-store')
+  const user=await requireUser(c)
+  if (!user) return c.json({error:'UNAUTHORIZED'},401)
+  try { return c.json(await smartList(user.id)) }
+  catch { return c.json({error:'SMART_UNAVAILABLE'},503) }
+})
+api.post('/me/smart-searches',bodyLimit({maxSize:2048}),async c=>{
+  const user=await requireUser(c)
+  if (!user) return c.json({error:'UNAUTHORIZED'},401)
+  const limited=await tooMany(c,'smart-search',10,60000)
+  if (limited) return limited
+  const criteria=parseCriteria(await c.req.json().catch(()=>null))
+  if (!criteria) return c.json({error:'INVALID_CRITERIA'},400)
+  try {
+    const saved=await subscribe(user.id,criteria)
+    if (!saved) return c.json({error:'SMART_LIMIT'},409)
+    return c.json(saved,saved.created?201:200)
+  } catch { return c.json({error:'SMART_UNAVAILABLE'},503) }
+})
+api.on(['DELETE','POST'],'/me/smart-searches/:id', async c=>{
+  const user=await requireUser(c)
+  if (!user) return c.json({error:'UNAUTHORIZED'},401)
+  const id=c.req.param('id')
+  if (!WATCH_ID.test(id)) return c.json({error:'INVALID_ID'},400)
+  try {
+    await updateSmart(user.id,id,c.req.method==='DELETE')
+    return c.json({ok:true})
+  } catch { return c.json({error:'SMART_UNAVAILABLE'},503) }
+})
+
 api.get('/me/radar', async c => {
   c.header('Cache-Control', 'no-store')
   const user = await requireUser(c)
   if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401)
   if (!databaseEnabled) return c.json({ error: 'RADAR_STORAGE_UNAVAILABLE' }, 503)
-  try { return c.json({ ...await listWatches(user.id), scheduledChecksEnabled: scheduledChecksEnabled() }) }
+  try { return c.json({ ...await listWatches(user.id), smartUnread:await smartUnread(user.id).catch(()=>0), scheduledChecksEnabled: scheduledChecksEnabled() }) }
   catch { return c.json({ error: 'RADAR_STORAGE_UNAVAILABLE' }, 503) }
 })
 api.post('/me/radar', bodyLimit({ maxSize: 2048, onError: c => c.json({error:'INVALID_RADAR_REQUEST'},413) }), async c => {
