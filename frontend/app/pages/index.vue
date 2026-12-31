@@ -8,6 +8,8 @@
       <NuxtLink to="/guides" class="travel-link">Гид <ArrowRight :size="16"/></NuxtLink>
     </nav>
 
+    <DealFeed v-if="featuredReady" preview />
+
     <section v-if="automaticPromotions.length" class="home-section promotion-section">
       <div class="trove-container">
         <div class="section-head"><div><h2 class="travel-heading">{{ t('promotions') }}</h2></div></div>
@@ -46,8 +48,7 @@
       <FeaturedTours :items="tours" :loading="loading" @retry="loadFeatured" />
     </div>
 
-    <section v-if="personalizedTours.length" class="home-section personalized-section">
-      <div class="trove-container">
+    <div class="trove-container">
         <div class="section-head"><div><h2 class="travel-heading">Туры для вас</h2></div><NuxtLink to="/tours" class="text-link travel-link">Все туры <ArrowRight :size="17" /></NuxtLink></div>
         <div class="tour-grid"><TourCard v-for="tour in personalizedTours" :key="tour.id" :tour="tour" /></div>
       </div>
@@ -69,9 +70,8 @@ import CampaignBanner from '../../features/home/ui/CampaignBanner.vue'
 import CompareTripBanner from '../../features/home/ui/CompareTripBanner.vue'
 import SearchHero from '@features/search/ui/SearchHero.vue'
 import FeaturedTours from '../../features/recommended/ui/FeaturedTours.vue'
-import TourCard from '@entities/tours/ui/cards/TourCard.vue'
+import DealFeed from '../../features/deals/DealFeed.vue'
 import { useTours } from '@composables/useTours'
-import { usePersonalizedTours } from '@composables/usePersonalizedTours'
 import { useHomepageContent } from '../../composables/useHomepageContent'
 import { navigateTo } from 'nuxt/app'
 
@@ -83,9 +83,13 @@ const promotionFor = (id:string) => content.value.promotions?.find((p:any) => p.
 const viewId = ref('')
 onBeforeMount(() => { viewId.value = globalThis.crypto?.randomUUID?.() || 'view_' + Date.now() + '_' + Math.random().toString(36).slice(2) })
 const { tours, loading, search } = useTours()
-const loadFeatured = () => search({ sort:'recommended', page:1, limit:12 })
+const featuredReady=ref(false)
+async function loadFeatured() {
+  featuredReady.value=false
+  await search({ sort:'recommended', page:1, limit:12 })
+  featuredReady.value=true
+}
 onMounted(loadFeatured)
-const { items: personalizedTours, load: loadPersonalized, trackImpression } = usePersonalizedTours()
 const hasBlock = (type:string) => content.value.blocks?.some((block:any) =>
   block.type === type && (type !== 'destinations' || block.data?.items?.length))
 function fallbackImage(event:Event) {
@@ -113,7 +117,6 @@ const goToSearch = (payload: {
 
   return navigateTo({ path: '/tours', query })
 }
-onMounted(async()=>{ const items=await loadPersonalized({limit:3}); await Promise.all(items.map((item)=>trackImpression(item.id,'home_for_you'))) })
 const destinations=[
  {name:'Анталья',country:'Турция',flag:'🇹🇷',size:'large',image:'https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1300&q=88'},
  {name:'Дубай',country:'ОАЭ',flag:'🇦🇪',size:'small',image:'https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&w=900&q=88'},

@@ -1,3 +1,5 @@
+import { priceSeries, saveOfferPrices } from './offer-prices'
+import { priceSignal } from './deal-model'
 import { enqueueSmart } from './smart-alerts'
 import {randomUUID} from 'node:crypto'
 import {databaseEnabled,query,withTransaction} from '../../infrastructure/database/client'
@@ -88,18 +90,27 @@ export async function refreshSmart(provider:Pick<SletatProvider,'smartSearch'>) 
     }
   } catch { result='error' }
 
+  const quotes=matches.map(m=>({fingerprint:m.fingerprint,amount:m.offer.amount,observedAt:m.observedAt}))
+  if (quotes.length) await saveOfferPrices(quotes)
+  const series=await priceSeries(quotes.map(q=>q.fingerprint))
+  const valid=matches.filter(m=>{
+    const row=series.get(m.fingerprint)
+    return !row || row.last_seen.getTime()<Date.parse(m.observedAt) || Number(row.last_amount)===m.offer.amount
+  })
+  if (matches.length && !valid.length) result='partial'
   return withTransaction(async db=>{
     const jobs=await db.query(`UPDATE smart_jobs j SET token=NULL,result=$2,checked_at=now()
       FROM smart_searches s JOIN users u ON s.user_id=u.id AND u.status='active'
       WHERE j.token=$1 AND j.search_id=s.id RETURNING j.search_id`,[token,result])
-    for (const match of matches) {
+    for (const match of valid) {
+      const signal=priceSignal({amount:match.offer.amount,observedAt:match.observedAt},series.get(match.fingerprint)?.points ?? [])
       await db.query(`INSERT INTO smart_hits(search_id,fingerprint,offer,first_batch)
         SELECT unnest($1::uuid[]),$2,$3::jsonb,$4
         ON CONFLICT(search_id,fingerprint) DO UPDATE SET offer=EXCLUDED.offer,found_at=now()`,
-        [jobs.rows.map(j=>j.search_id),match.fingerprint,match.offer,token])
+        [jobs.rows.map(j=>j.search_id),match.fingerprint,{...match.offer,...signal},token])
     }
-    if (matches.length) await enqueueSmart(db,token)
-    return {result,subscriptions:jobs.rowCount,matches:matches.length}
+    if (valid.length) await enqueueSmart(db,token)
+    return {result,subscriptions:jobs.rowCount,matches:valid.length}
   })
 }
 
