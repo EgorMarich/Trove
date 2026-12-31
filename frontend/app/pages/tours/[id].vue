@@ -73,6 +73,12 @@
           <BoardingPass :key="tour.id" :tour="tour" />
         </section>
 
+        <section v-if="historyData?.points.length" id="tour-prices">
+          <PriceHistory :points="historyData.points" :currency="historyData.currency" :observed-at="historyData.observedAt"
+            :source="historyData.basis==='full' ? 'Полная цена в поиске' : 'Цена в поиске'"/>
+          <p class="history-context">Для тех же дат, размещения и питания. Уточнённая цена оператора может отличаться.</p>
+        </section>
+
         <section v-if="hasHotel" id="tour-hotel" tabindex="-1">
           <h2>Об отеле</h2>
           <template v-if="tour.description">
@@ -169,6 +175,9 @@ import { useComparison } from '../../../composables/useComparison'
 import CompareButton from '../../../features/comparison/ui/CompareButton.vue'
 import BoardingPass from '../../../features/tour-detail/ui/BoardingPass.vue'
 import HotelGallery from '../../../features/tour-detail/ui/HotelGallery.vue'
+import PriceHistory from '../../../features/radar/ui/PriceHistory.vue'
+import type { PricePoint } from '../../../features/radar/model/priceHistory'
+import type { Currency } from '../../../features/radar/model/radar'
 import OfferSummary from '../../../features/tour-detail/ui/OfferSummary.vue'
 import TravelSticker from '../../../shared/ui/motion/TravelSticker.vue'
 import { flightDay } from '../../../features/tour-detail/model/boarding'
@@ -360,7 +369,18 @@ const toggleFavorite = async () => {
   }
 }
 
+type HistoryData = {points:PricePoint[];currency:Currency;observedAt:string;basis:'full'|'offer'}
+const historyData=ref<HistoryData|null>(null)
+async function loadHistory(item:Tour,version:number) {
+  try {
+    const data=await api<HistoryData>('/api/tours/'+encodeURIComponent(item.id)+'/history',
+      {query:{seenAt:item.priceUpdatedAt}})
+    if (version===requestVersion && data.observedAt===item.priceUpdatedAt && item.currency===data.currency &&
+        data.points?.length && data.points.at(-1)?.amount===(item.fullPrice || item.price)) historyData.value=data
+  } catch { /* Optional history must not interrupt the offer or checkout. */ }
+}
 const loadTour = async () => {
+  historyData.value=null
   const version = ++requestVersion
   const id = String(route.params.id)
   loading.value = true
@@ -392,6 +412,7 @@ const loadTour = async () => {
     providerName.value = detail.provider.name
     void analytics.track('offer_viewed', { offerId: id })
     void personalization.addViewed(detail.item.id)
+    if (providerId.value==='sletat' && detail.item.priceUpdatedAt) void loadHistory(detail.item,version)
     void loadRooms()
   } catch {
     // A failed request leaves the retryable empty state visible.
@@ -450,6 +471,7 @@ h1 { font-size:clamp(34px,3.55vw,50px); font-weight:800; letter-spacing:-.05em; 
   align-items:start; gap:clamp(32px,5.4vw,82px);
 }
 .detail-main { min-width:0 }
+.history-context {font-size:13px;color:var(--muted);line-height:1.5;margin:8px 0 0}
 .section-nav {
   position:sticky; top:var(--header-height); display:flex; gap:clamp(16px,2.4vw,36px);
   align-items:center; z-index:3; overflow:auto; scrollbar-width:none;

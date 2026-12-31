@@ -19,3 +19,24 @@ test('status distinguishes observed, scheduled disabled, unavailable, expired an
   assert.match(day('2027-01-01'),/1 янв/)
   assert.match(basisName('offer'),/уточняется/)
 })
+
+import { priceHistory, nearestPosition } from '../features/radar/model/priceHistory.ts'
+const point=(day,amount)=>({observedAt:'2027-01-0'+day+'T12:00:00Z',amount})
+test('history handles sparse observations and suppresses early assessments',()=>{
+  assert.equal(priceHistory([]),null)
+  const short=priceHistory([point(1,111),point(1,112),point(2,100),point(3,100),point(4,NaN)])
+  assert.equal(short.difference,null)
+  assert.equal(short.series.length,3)
+  assert.equal(priceHistory([point(1,50)]).series[0].y,50)
+})
+test('minimum, average and delta use change points, not view counts',()=>{
+  const stats=priceHistory([point(5,90.01),point(1,110.01),point(2,100.01)])
+  assert.equal(stats.average,100.01)
+  assert.equal(stats.minimum,90.01)
+  assert.equal(stats.atMinimum,true)
+  assert.equal(stats.difference,-10)
+  assert.equal(stats.series[1].x,25)
+  assert.equal(nearestPosition(stats.series,26),1)
+  assert.equal(nearestPosition(stats.series,99),2)
+  assert.equal(priceHistory([point(1,90),point(2,100),point(3,110)]).difference,10)
+})

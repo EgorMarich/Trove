@@ -1,3 +1,5 @@
+import { offerPrices } from './modules/radar/offer-prices'
+import { sletatCandidate } from './modules/radar/model'
 import { preferences as smartPreferences, smartMailAction } from './modules/radar/smart-alerts'
 import { parseCriteria } from './modules/radar/smart-model'
 import { subscribe, smartList, updateSmart, smartUnread } from './modules/radar/smart'
@@ -382,6 +384,21 @@ api.post('/tours/:id/details', async c => {
     if (!details) return c.json({ error: 'OFFER_REFERENCE_EXPIRED' }, 404)
     return c.json(details)
   } catch { return c.json({ error: 'DETAILS_TEMPORARILY_UNAVAILABLE' }, 502) }
+})
+api.get('/tours/:id/history', async c=>{
+  c.header('Cache-Control','no-store')
+  const id=c.req.param('id')
+  if (!databaseEnabled || !OFFER_ID.test(id)) return c.json({points:[]})
+  const limited=await tooMany(c,'offer-history',60,60000)
+  if (limited) return limited
+  try {
+    const offer=await providers.find(p=>p.id==='sletat')?.getOffer(id)
+    if (!offer || offer.id!==id || offer.inventory!=='package' || offer.priceUpdatedAt!==c.req.query('seenAt')) {
+      return c.json({points:[]})
+    }
+    const candidate=sletatCandidate(offer)
+    return c.json(candidate ? await offerPrices(candidate) : {points:[]})
+  } catch { return c.json({error:'HISTORY_UNAVAILABLE'},503) }
 })
 api.get('/tours/:id/price', async (c) => { const providerId=c.req.query('provider'); const provider=providerId?providers.find((item)=>item.id===providerId):undefined; if(!provider?.capabilities.priceCheck)return c.json({error:'Price check is not supported for this provider'},400); const limited=await tooMany(c,'price-check',10,60_000); if(limited)return limited; const result=await provider.checkPrice(c.req.param('id')).catch(()=>null); if(!result)return c.json({error:'Offer not found'},404); return c.json({providerId:provider.id,...result}) })
 api.get('/tours/:id/redirect', async (c) => { const providerId=c.req.query('provider'); const provider=providerId?providers.find((item)=>item.id===providerId):undefined; if(!provider?.capabilities.redirect)return c.json({error:'Redirect is not supported for this provider'},400); const offer=await provider.getOffer(c.req.param('id')); if(!offer?.bookingUrl||commerceMode(provider.id,provider.capabilities,offer.inventory).mode!=='offer-redirect')return c.json({error:'Booking redirect is unavailable'},404); return c.json({providerId:provider.id,mode:'redirect',url:offer.bookingUrl}) })

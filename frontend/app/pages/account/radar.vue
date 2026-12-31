@@ -56,17 +56,8 @@
             <div><span>Изменение</span><strong :class="{down: item.lastPrice < item.initialPrice}">{{ item.lastPrice === item.initialPrice ? 'Без изменений' : (item.lastPrice > item.initialPrice ? '+' : '') + money(priceDelta(item.initialPrice, item.lastPrice), item.currency) }}</strong></div>
           </div>
           <details><summary>Настроить уведомления</summary><NotificationChoices :watch="item.id" source="radar" /></details>
-          <div class="history">
-            <div class="history-header"><h3>История цены</h3><span>Последнее наблюдение: {{ timestamp(item.lastObservedAt) }}</span></div>
-            <p v-if="item.history.length <= 1" class="history-note">Пока есть только начальная цена. Новые точки появятся при изменениях.</p>
-            <div v-else class="history-list">
-              <div v-for="point in item.history" :key="point.id" class="history-row">
-                <time :datetime="point.observedAt">{{ timestamp(point.observedAt) }}</time>
-                <span class="bar-track" aria-hidden="true"><span :style="{width: barWidth(point.amount, item.history) + '%'}"></span></span>
-                <strong>{{ money(point.amount, item.currency) }}</strong>
-              </div>
-            </div>
-          </div>
+          <PriceHistory :points="item.history" :currency="item.currency" :observed-at="item.lastObservedAt"
+            source="Последняя проверка цены"/>
           <footer>
             <div><small>Порог сигнала: {{ item.threshold }}% · {{ item.mode === 'observed' ? 'Новые результаты поиска' : 'Проверка по расписанию, примерно раз в 6 ч' }}</small><small v-if="item.lastCheckedAt">Последняя попытка: {{ timestamp(item.lastCheckedAt) }}</small></div>
             <div class="watch-actions">
@@ -82,6 +73,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import PriceHistory from '../../../features/radar/ui/PriceHistory.vue'
 import SmartSearch from "../../../features/radar/ui/SmartSearch.vue"
 import TravelSticker from '../../../shared/ui/motion/TravelSticker.vue'
 import NotificationChoices from '../../../features/radar/ui/NotificationChoices.vue'
@@ -91,7 +83,7 @@ import { ArrowRight, ArrowUpRight, Bell, CheckCheck, ChevronRight, Info, MapPin,
 import { useApi } from '../../../composables/useApi'
 import { useAuth } from '../../../composables/useAuth'
 import { useAnalytics } from '../../../composables/useAnalytics'
-import { basisName, day, money, priceDelta, providerName, statusLabel, timestamp, type RadarResponse, type RadarPoint } from '../../../features/radar/model/radar'
+import { basisName, day, money, priceDelta, providerName, statusLabel, timestamp, type RadarResponse } from '../../../features/radar/model/radar'
 const { toTravel, travelLink } = useTravelNavigation()
 useSeoMeta({ title: 'Trove Radar — мои подписки', robots: 'noindex, nofollow' })
 const api = useApi(), auth = useAuth(), analytics = useAnalytics()
@@ -106,7 +98,6 @@ const displayAlerts = computed(() => (data.value?.alerts || []).flatMap(alert =>
   const from = alert.alertFrom
   return item && from !== null ? [{ alert, item, from }] : []
 }))
-const barWidth = (amount: number, history: RadarPoint[]) => Math.max(2, Math.min(100, amount / Math.max(...history.map(point => point.amount)) * 100))
 async function load() {
   const id = ++version
   error.value = ''
@@ -157,7 +148,6 @@ onBeforeUnmount(() => version++)
 .watch-list{display:grid;gap:14px}.watch-head{display:flex;align-items:flex-start;gap:13px}.photo{width:94px;height:80px;border-radius:9px;background:var(--surface);color:var(--muted);display:grid;place-items:center;flex-shrink:0;overflow:hidden}.photo img{width:100%;height:100%;object-fit:cover}
 .watch-title{flex:1;min-width:0}.watch-title span,.watch-title p{color:var(--muted);font-size:12px;margin:3px 0;line-height:1.4;overflow-wrap:anywhere}.watch-title h2{font-size:19px;margin:4px 0;line-height:1.25;overflow-wrap:anywhere}.status{font-size:11px;font-weight:700;color:#2e541e;background:#edf5dd;border-radius:7px;padding:6px 8px}.status.warn{background:#fff3df;color:#8a4b10}
 .price-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;padding:16px 0;margin:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.price-grid>div{min-width:0;display:grid;align-content:start;gap:5px}.price-grid span,.price-grid small{font-size:11px;color:var(--muted)}.price-grid strong{font-size:clamp(15px,2.3vw,22px);overflow-wrap:anywhere}.price-grid .down{color:#32631d}
-.history-header{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:8px}.history h3{font-size:14px;margin:0}.history-header span,.history-note{font-size:12px;color:var(--muted)}.history-row{display:grid;align-items:center;grid-template-columns:105px 1fr minmax(90px,auto);gap:10px;padding:5px 0;font-size:12px}.history-row time{color:var(--muted)}.history-row strong{text-align:right}.bar-track{height:7px;background:#f0f2ea;border-radius:6px;overflow:hidden}.bar-track span{display:block;height:100%;background:#a6ca75;border-radius:6px}
 .watch-card footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:14px;margin-top:14px;border-top:1px solid var(--line)}.watch-card footer small{display:block;color:var(--muted);font-size:11px;line-height:1.45}.delete-button{color:#954535!important;border-color:transparent;min-height:36px}.delete-button:hover{background:#fae9e4}.fineprint{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--muted);line-height:1.5;margin-top:16px}.fineprint svg{flex-shrink:0}.message{color:var(--danger);font-size:13px}
 @media(max-width:680px){.radar-header{padding:20px;gap:8px}.radar-header .radar-map{width:76px;height:76px}.stats{grid-template-columns:1fr 1fr;padding:14px}.stats-actions{grid-column:1/-1}.stats-actions>*{flex:1}.watch-card,.alert-panel{padding:14px}.watch-head{flex-wrap:wrap}.watch-title{flex:1}.status{margin-left:0}.photo{width:66px;height:66px}.price-grid{grid-template-columns:1fr 1fr}.price-grid>div:last-child{grid-column:1/-1}.watch-card footer,.history-header{align-items:flex-start;flex-direction:column}.history-row{grid-template-columns:90px 1fr minmax(72px,auto);gap:6px;font-size:11px}.alert-panel header{align-items:flex-start;flex-direction:column}.alert-date{min-width:62px}}
 @media(prefers-reduced-motion:reduce){.primary,.secondary,.delete-button{transition:none;transform:none!important}}
