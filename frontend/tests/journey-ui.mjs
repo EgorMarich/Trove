@@ -52,6 +52,7 @@ const fixtures = {
   '/api/commerce/inquiries/config':{enabled:true},
   '/api/commerce/inquiries':{id:'42'},
   '/api/commerce/partners':{items:[{id:'travelata',name:'Travelata'}]},
+  '/api/tours/option-1':{item:selection[1],provider:{id:'sletat',name:'Пример',capabilities:{}}},
   '/api/tours/resort':{item:offer,provider:{id:'sletat',name:'Пример',capabilities:{details:true},commerce:{mode:'offer-redirect'}}},
   '/api/tours/resort/details':{status:'observed',quote:{amount:141000,currency:'RUB'},transportIncluded:false},
   '/api/hotels/456/rooms':{rooms:[{name:'Двухместный',photos:[album[2]],amenities:['Балкон']}]},
@@ -258,11 +259,18 @@ try {
       await page.locator('.mini-nav').waitFor()
       await page.locator('.matches .match').waitFor()
       await snapshot('mini-home')
+      await check('mini-matches-'+width,'.matches')
       await page.locator('.mini-nav a[href="/telegram/hot"]').tap()
       await page.locator('.mini-feed .deal').first().waitFor()
       await snapshot('mini-feed')
       await page.locator('.mini-feed .filters button').last().click()
       assert.equal(await page.locator('.mini-feed .deal').getAttribute('href'),'/telegram/tours/option-1?feed=mine')
+      await page.locator('.mini-feed .deal').click()
+      await page.locator('.back-link').filter({hasText:'К ленте'}).waitFor()
+      await page.evaluate(()=>window.miniBack())
+      await page.waitForURL(/\/telegram\/hot\?filter=mine$/)
+      await page.locator('.mini-feed .deal').first().waitFor()
+      assert.equal(await page.locator('.mini-feed .deal').count(),1)
       await page.locator('.mini-nav a[href="/telegram/radar"]').click()
       await page.locator('.catch .hit a').waitFor()
       await snapshot('mini-radar')

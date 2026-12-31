@@ -50,11 +50,13 @@ onMounted(()=>{ timer=setInterval(()=>{time.value=Date.now()},1000); void load()
 onBeforeUnmount(()=>clearInterval(timer))
 </script>
 <style scoped>
+.admin-page-head { flex-wrap:wrap; gap:12px }
+.admin-page-head > div { flex:1 1 420px }
 .drafts { max-width:820px; overflow-wrap:anywhere }
 article { margin:16px 0; display:grid; gap:14px; font-size:15px; line-height:1.5 }
 .post { white-space:pre-line }
 .post::first-line { font-weight:750; font-size:18px }
 footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; font-size:13px }
-button { padding:12px 16px; color:white; background:#174434; font-weight:700; border:none; border-radius:8px; cursor:pointer }
+button { flex:none; white-space:nowrap; padding:12px 16px; color:white; background:#174434; font-weight:700; border:none; border-radius:8px; cursor:pointer }
 button:disabled { opacity:.65 }
 </style>
