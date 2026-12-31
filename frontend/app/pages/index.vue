@@ -49,12 +49,6 @@
     </div>
 
     <div class="trove-container">
-        <div class="section-head"><div><h2 class="travel-heading">Туры для вас</h2></div><NuxtLink to="/tours" class="text-link travel-link">Все туры <ArrowRight :size="17" /></NuxtLink></div>
-        <div class="tour-grid"><TourCard v-for="tour in personalizedTours" :key="tour.id" :tour="tour" /></div>
-      </div>
-    </section>
-
-    <div class="trove-container">
       <CompareTripBanner />
     </div>
 
