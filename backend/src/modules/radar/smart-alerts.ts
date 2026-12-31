@@ -133,7 +133,9 @@ export async function sendSmart(send=botRequest) {
     const title='Trove · Новые туры по вашей подписке'
     const text=[title,first.departure+' · взрослых '+first.adults,...rows.map(({offer:o})=>
       [o.country,o.hotel+' '+o.stars+'★',o.date.split('-').reverse().join('.'),o.nights+' ноч.',o.meal,
-       Number(o.amount).toLocaleString('ru-RU')+' ₽ за всех'].join(' · ').replace(/[\r\n]/g,' ')),
+       Number(o.amount).toLocaleString('ru-RU')+' ₽ за всех',
+       o.drop ? 'На '+String(o.drop).replace('.',',')+'% дешевле прошлой цены' : '',
+       o.low ? 'Минимум за период наблюдений (до 30 дней)' : ''].filter(Boolean).join(' · ').replace(/[\r\n]/g,' ')),
       'Цена на момент поиска. Проверьте стоимость и наличие в Радаре.'].join('\n\n')
     if (channel==='email') {
       try {

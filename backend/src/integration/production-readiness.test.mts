@@ -201,6 +201,16 @@ test('affiliate launch: real DB, Redis, API permissions and checkout boundary',a
     assert.equal(sub.status,201)
     const repeated=await account(smart,'POST',{...conditions,countries:['Египет','Турция']})
     assert.equal(repeated.body.id,sub.body.id)
+    const {buildFeed}=await import('../modules/radar/deals')
+    const forMe={...cheap,provider:'Sletat',inventory:'package',tags:['5*'],fullPrice:95000} as any
+    assert.deepEqual(await buildFeed([forMe]),[])
+    assert.equal((await buildFeed([forMe],userIds[0]))[0].reason,'search')
+    assert.deepEqual(await buildFeed([{...forMe,fullPrice:120000}],userIds[0]),[])
+    const {saveOfferPrices}=await import('../modules/radar/offer-prices')
+    await saveOfferPrices([{...sletatCandidate(forMe)!,amount:100000,observedAt:new Date(Date.now()-86400000).toISOString()}])
+    const [discount]=await buildFeed([forMe])
+    assert.equal(discount.drop,5)
+    assert.equal(discount.reason,null)
     const smartProvider={smartSearch:async (params:any,min:number,max:number)=>{
       assert.equal(min,7)
       assert.equal(max,12)
@@ -214,6 +224,7 @@ test('affiliate launch: real DB, Redis, API permissions and checkout boundary',a
     }
     const mine=(await account(smart)).body.items[0]
     assert.equal(mine.hits.length,2)
+    assert.equal(mine.hits.find((h:any)=>h.offer.country==='Турция').offer.drop,5)
     assert.equal((await account('/api/me/radar')).body.smartUnread,2)
     assert.equal((await guest(smart+'/'+mine.id,'DELETE')).status,401)
     assert.equal((await account(smart+'/'+mine.id,'POST')).status,200)

@@ -1,4 +1,5 @@
-import { query } from '../../infrastructure/database/client'
+import type { Series } from './deal-model'
+import { query, databaseEnabled } from '../../infrastructure/database/client'
 import type { Candidate } from './model'
 
 type Quote = Pick<Candidate,'fingerprint'|'observedAt'|'amount'>
@@ -27,4 +28,14 @@ export async function offerPrices(item:Candidate) {
   const points=(rows[0]?.points ?? []).filter(p=>Date.parse(p.observedAt)<Date.parse(item.observedAt))
   if (points.at(-1)?.amount!==item.amount) points.push({amount:item.amount,observedAt:item.observedAt})
   return {currency:item.currency,basis:item.basis,observedAt:item.observedAt,points:points.slice(-100)}
+}
+
+export async function priceSeries(keys:string[]) {
+  const result=new Map<string,Series>()
+  if (!databaseEnabled || !keys.length) return result
+  const {rows}=await query<Series & {fingerprint:string}>(`
+    SELECT fingerprint,last_amount,last_seen,points FROM offer_prices WHERE fingerprint=ANY($1::text[])
+  `,[keys])
+  for (const row of rows) result.set(row.fingerprint,row)
+  return result
 }

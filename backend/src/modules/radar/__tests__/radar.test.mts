@@ -113,3 +113,36 @@ test('smart search validates limits, full group price, meals, departure, guests 
     assert.equal(match([{...offer,...patch} as NormalizedTour]).length,0)
   assert.equal(match([offer,{...offer,fullPrice:110000}]).length,0)
 })
+
+import { priceSignal, dealQuotes, selectDeals } from '../deal-model.ts'
+test('feed compares recent changes without promoting unchanged or sparse histories',()=>{
+  const point=(amount:number,days=0)=>({amount,observedAt:new Date(Date.now()-days*86400000).toISOString()})
+  const now=point(95000)
+  assert.deepEqual(priceSignal(now,[point(115000,3),point(100000,1)]),{drop:5,previous:100000,low:true})
+  assert.equal(priceSignal(point(95000.01),[point(100000,1)]).drop,0)
+  assert.equal(priceSignal(now,[point(100000,1)]).low,false)
+  assert.equal(priceSignal(now,[point(100000,31)]).drop,0)
+  assert.equal(priceSignal(now,[point(100000,11),point(95000,9)]).drop,0)
+  assert.equal(priceSignal(now,[point(91000,5),point(100000,3),now]).low,false)
+  assert.equal(priceSignal(now,[]).low,false)
+})
+test('feed gates full prices, cache age, superseded quotes, upcoming dates and private matches',()=>{
+  const now=Date.now()
+  const item=tour({inventory:'package',tags:['5*']})
+  const visitor={watched:new Set<string>(),searches:[]}
+  const offers=dealQuotes([item],now)
+  const {fingerprint}=offers[0].quote
+  const filter=(patch:Partial<NormalizedTour>)=>selectDeals(dealQuotes([{...item,...patch}],now),new Map(),visitor,now)
+  assert.equal(filter({departureDate:date(7)})[0].soon,true)
+  assert.equal(filter({departureDate:date(8)}).length,0)
+  for(const patch of [{inventory:'hotel' as const},{fullPrice:undefined},{currency:'USD' as const},
+    {priceUpdatedAt:new Date(now-900000).toISOString()},{priceCurrencyConfirmed:false}])
+    assert.equal(filter({...patch,departureDate:date(1)}).length,0)
+  const watched={watched:new Set([fingerprint]),searches:[]}
+  const [deal]=selectDeals(offers,new Map(),watched,now)
+  assert.equal(deal.reason,'watch')
+  assert.ok(!('fingerprint' in deal || 'bookingUrl' in deal))
+  const newer=new Map([[fingerprint,{last_seen:new Date(now+1),last_amount:'123456',points:[]}]])
+  assert.equal(selectDeals(offers,newer,watched,now).length,0)
+  assert.equal(selectDeals(offers,new Map(),visitor,now).length,0)
+})

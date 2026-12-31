@@ -34,7 +34,12 @@ const selection = ['Сосновая бухта', 'Южный берег', 'Се
 const historyPoints=[181000,172000,184000,168500,170600,159000,159900,148900].map((amount,i)=>({
   observedAt:'2026-12-'+(15+i*2)+'T01:00:00Z',amount,
 }))
+const deals=selection.map((item,i)=>({
+  ...item,amount:item.fullPrice,observedAt:new Date().toISOString(),departureDate:new Date(Date.now()+(i+1)*86400000).toISOString().slice(0,10),
+  drop:i===0?10:0,previous:i===0?165450:undefined,low:i===0,soon:true,reason:i===1?'search':null,
+}))
 const fixtures = {
+  '/api/deals':{items:deals,unavailable:false},
   '/api/tours/resort/history':{observedAt:offer.priceUpdatedAt,currency:'RUB',basis:'offer',points:historyPoints},
   '/api/tours':{items:selection,total:3,page:1,limit:12,hasMore:false,providers:1,requestedProviders:1},
   '/api/countries':{items:[{id:4,name:'Турция'},{id:40,name:'Египет'}]},
@@ -136,6 +141,7 @@ try {
       assert.ok(await page.locator(".gallery-fallback").evaluate(img => img.offsetHeight <= img.parentElement.clientHeight))
     }
     await snapshot('home')
+    await page.locator('.deals.preview .deal').first().waitFor()
     assert.equal(await page.locator('.featured-nav').isVisible(), mobile)
     await page.locator('.quick-row button').first().click()
     await page.waitForURL(/\/tours\?/)
@@ -178,6 +184,22 @@ try {
     assert.ok(await page.locator('.comparison-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
     await page.locator('.clear-button').click()
     await page.locator('.comparison-empty').waitFor()
+    await page.goto(base+'/hot')
+    await page.locator('.deal').first().waitFor()
+    await check('deals-'+width,'.deals')
+    await snapshot('hot')
+    const buttons=page.locator('.deals .filters button')
+    await buttons.nth(1).click()
+    assert.equal(await page.locator('.deal').count(),1)
+    assert.match(await page.locator('.deal').innerText(),/10%/)
+    assert.equal(await page.locator('.deal').getAttribute('href'),'/tours/option-0')
+    await buttons.nth(2).press('Enter')
+    assert.equal(await page.locator('.deal').count(),1)
+    await buttons.nth(3).tap()
+    assert.equal(await page.locator('.deal').count(),3)
+    await buttons.nth(4).click()
+    assert.equal(await page.locator('.deal').count(),1)
+    assert.match(await page.locator('.deal').innerText(),/По вашей подписке/)
     await page.goto(base+'/account')
     await page.locator('.club').waitFor()
     await check('account-'+width,'.account')

@@ -7,6 +7,15 @@ export class OfferCache<T> {
     this.values.set(key, { value, expires: Date.now() + this.ttl })
     while (this.values.size > this.max) this.values.delete(this.values.keys().next().value!)
   }
+  recent(limit:number): T[] {
+    const items:T[]=[]
+    for (const key of [...this.values.keys()].reverse()) {
+      const value=this.get(key)
+      if (value!==undefined) items.push(value)
+      if (items.length>=limit) break
+    }
+    return items
+  }
   get(key: string): T | undefined {
     const entry = this.values.get(key)
     if (!entry) return

@@ -185,6 +185,12 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
       assert.equal((await settings()).email,'on')
       assert.equal((await enable('telegram')).status,200)
       assert.equal((await settings()).telegram,'on')
+      const {saveOfferPrices}=await import('../modules/radar/offer-prices')
+      const {sletatCandidate:makeQuote}=await import('../modules/radar/model')
+      await saveOfferPrices([makeQuote({id:'sletat-3-1',providerOfferId:'3:1',hotelId:'33',hotel:'Test 1',
+        destination:'Турция',city:'Анталья',departure:'Москва',inventory:'package',room:'Standard',
+        duration:7,adults:2,children:0,currency:'RUB',priceCurrencyConfirmed:true,fullPrice:125000,
+        price:95000,departureDate,tags:['5*'],meal:'AI',priceUpdatedAt:new Date(Date.now()-86400000).toISOString()} as any)!])
       await collect(3)
       await Promise.all([sendMatches(),sendMatches(),sendMatches()])
       assert.equal(matches.length,1)
@@ -196,6 +202,8 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
       assert.equal(files.length,2)
       const digest=await readFile(join(smartDir,files.find(f=>f!==firstMail)!),'utf8')
       assert.match(digest,/Test 2/)
+      assert.match(digest,/20%/)
+      assert.match(matches[0].text,/20%/)
       await collect(3)
       assert.equal(await sendMatches(),false)
       await collect(4)

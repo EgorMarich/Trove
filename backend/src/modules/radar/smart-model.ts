@@ -1,5 +1,5 @@
 import type { NormalizedTour } from '../../shared/types/tour'
-import { sletatCandidate, travelDate } from './model'
+import { sletatCandidate, travelDate, type Candidate } from './model'
 
 export const today = () => new Date().toISOString().slice(0,10)
 const integer = (n: unknown, min:number, max:number): n is number =>
@@ -21,6 +21,16 @@ export function parseCriteria(input:unknown) {
 }
 export type Criteria = NonNullable<ReturnType<typeof parseCriteria>>
 
+export function matchesCriteria({snapshot:s,amount}:Candidate, tags:string[], criteria:Criteria) {
+    const stars = Number(tags?.[0]?.trim().match(/^([1-5])(?:\s*[*★])?$/)?.[1])
+    if (amount>criteria.budget || !criteria.countries.includes(s.destination) ||
+        s.departure!==criteria.departure || s.adults!==criteria.adults || s.departureDate<criteria.from ||
+        s.departureDate>criteria.to || s.duration<criteria.min || s.duration>criteria.max ||
+        !(stars>=criteria.stars) || (criteria.allInclusive &&
+        !/^(?:u?ai|(?:ultra )?all inclusive|(?:ультра )?вс[её] включено)$/i.test(s.meal))) return null
+    return stars
+}
+
 export function bestMatches(items:NormalizedTour[], criteria:Criteria, country:string) {
   const values = new Map<string,number>()
   const conflicts = new Set<string>()
@@ -31,13 +41,9 @@ export function bestMatches(items:NormalizedTour[], criteria:Criteria, country:s
     const {snapshot:s, amount, fingerprint}=offer
     if (values.has(fingerprint) && values.get(fingerprint)!==amount) conflicts.add(fingerprint)
     values.set(fingerprint,amount)
-    const stars = Number(item.tags?.[0]?.trim().match(/^([1-5])(?:\s*[*★])?$/)?.[1])
-    if (amount>criteria.budget || s.destination!==country || !criteria.countries.includes(country) ||
-        s.departure!==criteria.departure || s.adults!==criteria.adults || s.departureDate<criteria.from ||
-        s.departureDate>criteria.to || s.duration<criteria.min || s.duration>criteria.max ||
-        !(stars>=criteria.stars) || (criteria.allInclusive &&
-        !/^(?:u?ai|(?:ultra )?all inclusive|(?:ультра )?вс[её] включено)$/i.test(s.meal))) continue
-    matches.push({fingerprint,offer:{hotel:s.hotel,country,city:s.city,date:s.departureDate,
+    const stars=matchesCriteria(offer,item.tags,criteria)
+    if (!stars || country!==s.destination) continue
+    matches.push({fingerprint,observedAt:offer.observedAt,offer:{hotel:s.hotel,country,city:s.city,date:s.departureDate,
       nights:s.duration,stars,meal:s.meal,room:s.room,amount}})
   }
   const unique = new Map(matches.filter(m=>!conflicts.has(m.fingerprint)).map(m=>[m.fingerprint,m]))

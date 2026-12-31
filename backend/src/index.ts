@@ -1,3 +1,4 @@
+import { deals } from './modules/radar/deals'
 import { offerPrices } from './modules/radar/offer-prices'
 import { sletatCandidate } from './modules/radar/model'
 import { preferences as smartPreferences, smartMailAction } from './modules/radar/smart-alerts'
@@ -259,7 +260,18 @@ api.get('/guides/:slug', async (c) => {
   return result.rows[0] ? c.json({ item: result.rows[0] }) : c.json({ error: 'NOT_FOUND' }, 404)
 })
 
+api.get('/deals', async c=>{
+  c.header('Cache-Control','private, no-store')
+  const limited=await tooMany(c,'deals',30,60_000)
+  if (limited) return limited
+  try {
+    const active=await currentUser(c)
+    return c.json(await deals(active?.user.id,c.req.query('preview')==='1'))
+  } catch { return c.json({error:'DEALS_UNAVAILABLE'},503) }
+})
+
 api.get('/personalization/recommendations', async (c) => {
+  c.header('Cache-Control','private, no-store')
   const active = await currentUser(c)
   const profile = active ? await getCustomerProfile(active.user.id) : null
   const destination = c.req.query('destination') || undefined
@@ -267,8 +279,9 @@ api.get('/personalization/recommendations', async (c) => {
   const duration = c.req.query('duration') as SearchParams['duration']
   const limit = Math.min(24, Math.max(1, number(c.req.query('limit')) || 6))
   const base = await searchTours({ destination, priceTo: budgetTo, duration, page: 1, limit: 50, sort: 'recommended', order: 'asc' }, providers)
-  // const items = personalizeTours(base.items, { profile, destination, budgetTo, duration, limit })
-  return c.json({ personalized: Boolean(active || destination || budgetTo || duration), profile: profile ? { intentScore: profile.intentScore, intentSegment: profile.intentSegment, favoriteDestinations: profile.favoriteDestinations } : null })
+  const favorites = new Set(profile?.favoriteDestinations ?? [])
+  const items = [...base.items].sort((a,b)=>Number(favorites.has(b.destination))-Number(favorites.has(a.destination))).slice(0,limit)
+  return c.json({ items, personalized: Boolean(active || destination || budgetTo || duration), profile: profile ? { intentScore: profile.intentScore, intentSegment: profile.intentSegment, favoriteDestinations: profile.favoriteDestinations } : null })
 })
 
 api.post('/personalization/impressions', async (c) => {

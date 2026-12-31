@@ -209,7 +209,7 @@ export class SletatProvider implements TravelProvider {
   get enabled() { return Boolean(this.login && this.password) }
   get capabilities() { return { search: true, priceCheck: false, booking: false, redirect: false, details: this.enabled && process.env.SLETAT_ACTUALIZATION_ENABLED === 'true' } }
 
-  private readonly cache = new OfferCache<{ offer: NormalizedTour; reference?: SletatReference }>()
+  private readonly cache = new OfferCache<{ offer: NormalizedTour; unique:boolean; reference?: SletatReference }>()
   private readonly detailsCache = new OfferCache<OfferDetails>(60_000, 500)
   private readonly inflight = new Map<string, Promise<OfferDetails>>()
 
@@ -256,10 +256,20 @@ export class SletatProvider implements TravelProvider {
     const { aaData, hotelFacilities } = await this.readResults(requestId, page)
     const items = aaData.filter(row => Array.isArray(row) && positiveAmount(row[IDX.price]) && sletatCurrency(row[IDX.currency]) && /^\d+$/.test(String(row[IDX.sourceId])) && /^\d+$/.test(String(row[IDX.tourId]))).map(row => {
       const offer = mapTour(row, countries.get(Number(row[IDX.countryId])) || String(row[IDX.countryName] || searchCountryName), String(row[IDX.cityFromName] || searchDeparture), hotelFacilities, state.names.get(String(row[IDX.sourceId])))
-      if (!refresh) this.cache.set(offer.id, { offer, reference: referenceFromRow(row, requestId) })
-      return offer
+      return {offer,reference:referenceFromRow(row,requestId)}
     })
-    return { items, requestId, page, hasMore: aaData.length >= PAGE_SIZE, partial: !state.complete || state.partial }
+    if (!refresh) {
+      const ids=new Set<string>()
+      for (const entry of items) {
+        this.cache.set(entry.offer.id,{...entry,unique:!ids.has(entry.offer.id)})
+        ids.add(entry.offer.id)
+      }
+    }
+    return { items:items.map(entry=>entry.offer), requestId, page, hasMore: aaData.length >= PAGE_SIZE, partial: !state.complete || state.partial }
+  }
+
+  recentPackages() {
+    return this.cache.recent(500).filter(entry=>entry.unique).map(entry=>entry.offer)
   }
 
   async getOffer(id: string) { return this.cache.get(id)?.offer ?? null }

@@ -30,6 +30,8 @@
           <small>{{ hit.offer.room }} · Найдено {{ timestamp(hit.found_at) }}</small>
         </div>
         <div><strong>{{ money(hit.offer.amount,'RUB') }}</strong>
+          <small v-if="hit.offer.drop">На {{ hit.offer.drop.toLocaleString('ru-RU') }}% ниже прошлой цены</small>
+          <small v-if="hit.offer.low">Минимум за период наблюдений (до 30 дней)</small>
           <NuxtLink :to="searchLink(item.criteria,hit.offer)">Повторить поиск →</NuxtLink>
         </div>
       </div>
@@ -88,7 +90,7 @@ const date=(days:number)=>new Date(Date.now()+days*86400000).toISOString().slice
 const tomorrow=date(1),last=date(366)
 const draft=reactive({countries:[] as string[],departure:'Москва',from:'',to:'',adults:2,min:7,max:12,stars:4,budget:120000,allInclusive:false})
 const end=computed(()=>draft.from ? [last,new Date(Date.parse(draft.from)+30*86400000).toISOString().slice(0,10)].sort()[0] : last)
-type Offer={country:string;city:string;hotel:string;date:string;stars:number;nights:number;meal:string;room:string;amount:number}
+type Offer={country:string;city:string;hotel:string;date:string;stars:number;nights:number;meal:string;room:string;amount:number;drop?:number;low?:boolean}
 type Item={id:string;criteria:typeof draft;expired:boolean;jobs:{country:string;checked:string;result:string}[]
   hits:{id:string;offer:Offer;found_at:string;unread:boolean}[]}
 const items=ref<Item[]>([])
