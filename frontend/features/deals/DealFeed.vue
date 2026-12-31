@@ -8,7 +8,7 @@
       <div class="title">
         <div>
           <h1 id="deal-title">Горящие туры</h1>
-          <p>Пакетные туры с вылетом в ближайшие дни, снижением цены или совпадением с вашим Радаром.</p>
+          <p>Туры со снижением цены, ближайшие вылеты и совпадения с вашим Радаром.</p>
         </div>
         <TravelSticker name="sunglasses" class="sticker" />
       </div>
@@ -22,7 +22,7 @@
           <p>Сравниваем полные цены за всех туристов для одного предложения с теми же датами, номером и питанием.
             Берём до 100 точек за последние 30 дней. Снижение считаем от предыдущей цены, если она упала на 5% или больше за последние 7 дней.</p>
           <p>Минимум показываем, когда цена менялась и у нас есть данные за три разные даты.
-            Ближайшие вылеты — со завтра по седьмой день. В разделе «Для меня» — туры из Радара и совпадения с вашими подписками.</p>
+            Ближайшие вылеты — в течение семи дней, начиная с завтрашнего дня. В разделе «Для меня» — туры из Радара и совпадения с вашими подписками.</p>
         </details>
         <button class="reload" type="button" :disabled="loading" @click="load">
           <RefreshCw :size="15" /> {{ loading ? 'Ищем…' : 'Обновить' }}
@@ -150,7 +150,7 @@ h1,h2,h3,p { margin:0 }
 h1,h2,h3 { font-family:var(--font-display); letter-spacing:-.04em; line-height:1.1 }
 h1 { font-size:clamp(34px,5vw,62px) }
 p { line-height:1.55; max-width:640px; color:var(--muted); font-size:15px; margin-top:10px }
-.sticker { width:clamp(86px,12vw,150px); flex:none; transform:rotate(9deg) }
+.sticker { width:clamp(86px,12vw,150px); flex:none; margin-right:24px; transform:rotate(9deg) }
 .travel-link,.reload { display:inline-flex; align-items:center; gap:8px; flex:none; font-weight:700; font-size:14px; min-height:40px }
 .filters { display:flex; gap:7px; flex-wrap:wrap }
 button,summary { font:inherit; cursor:pointer; color:inherit }
@@ -184,8 +184,8 @@ aside { padding:26px 0; border-top:1px solid var(--line); margin-top:34px }
 }
 @media(max-width:640px) {
   .title { gap:8px; position:relative }
-  h1 { width:calc(100% - 65px); font-size:32px }
-  .sticker { position:absolute; right:0; top:-10px; width:65px }
+  h1 { width:calc(100% - 78px); font-size:32px }
+  .sticker { position:absolute; right:10px; top:-15px; width:60px; margin-right:0 }
   p,.filters button,.tools,.travel-link,.reload { font-size:13px }
   .filters button { padding:9px 10px }
   .deal { grid-template-columns:1fr 1fr; gap:12px 8px; padding:18px 0 }
