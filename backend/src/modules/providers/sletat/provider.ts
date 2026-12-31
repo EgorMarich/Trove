@@ -231,7 +231,14 @@ export class SletatProvider implements TravelProvider {
     return this.fetchTours(params, { nights, maxNights })
   }
 
-  private async fetchTours(params: SearchParams, refresh?: { nights: number; maxNights?: number; hotelId?: string }): Promise<SearchResult> {
+  // Only an explicit open from Radar can promote an exact result into the
+  // public detail cache. A background refresh must never replace a quote.
+  async restorePackage(params:SearchParams,nights:number,hotelId:string|undefined,exact:(item:NormalizedTour)=>boolean) {
+    const result=await this.fetchTours(params,{nights,hotelId,exact})
+    return result.items[0] ?? null
+  }
+
+  private async fetchTours(params: SearchParams, refresh?: { nights: number; maxNights?: number; hotelId?: string; exact?:(item:NormalizedTour)=>boolean }): Promise<SearchResult> {
     const [countries, stars, meals] = await Promise.all([
       loadCountries(this.login, this.password),
       loadStars(this.login, this.password),
@@ -258,6 +265,16 @@ export class SletatProvider implements TravelProvider {
       const offer = mapTour(row, countries.get(Number(row[IDX.countryId])) || String(row[IDX.countryName] || searchCountryName), String(row[IDX.cityFromName] || searchDeparture), hotelFacilities, state.names.get(String(row[IDX.sourceId])))
       return {offer,reference:referenceFromRow(row,requestId)}
     })
+    if (refresh?.exact) {
+      const match=refresh.exact
+      const found=items.filter(entry=>match(entry.offer))
+      const entry=found[0]
+      const unique=entry && items.filter(x=>x.offer.id===entry.offer.id).length===1
+      if (!state.complete || state.partial || found.length!==1 || !unique)
+        return {items:[],requestId,page,hasMore:false}
+      this.cache.set(entry.offer.id,{...entry,unique:true})
+      return {items:[entry.offer],requestId,page,hasMore:false}
+    }
     if (!refresh) {
       const ids=new Set<string>()
       for (const entry of items) {

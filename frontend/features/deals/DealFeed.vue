@@ -2,7 +2,7 @@
   <section v-if="!preview || items.length" class="deals trove-container" :class="{preview}" aria-labelledby="deal-title">
     <div v-if="preview" class="title">
       <h2 id="deal-title" class="travel-heading">Выгодные туры</h2>
-      <NuxtLink class="travel-link" to="/hot">Вся лента <ArrowRight :size="17" /></NuxtLink>
+      <NuxtLink class="travel-link" :to="toTravel('/hot')">Вся лента <ArrowRight :size="17" /></NuxtLink>
     </div>
     <template v-else>
       <div class="title">
@@ -14,7 +14,7 @@
       </div>
       <div class="filters" role="group" aria-label="Отбор туров">
         <button v-for="tab in tabs" :key="tab.key" type="button" :aria-pressed="filter===tab.key"
-          @click="filter=tab.key">{{ tab.label }} <span>{{ counts[tab.key] }}</span></button>
+          @click="choose(tab.key)">{{ tab.label }} <span>{{ counts[tab.key] }}</span></button>
       </div>
       <div class="tools">
         <details>
@@ -33,11 +33,11 @@
     <div v-if="!preview && !selected.length" class="empty" role="status">
       <template v-if="loading">Проверяем предложения…</template>
       <template v-else-if="filter==='mine'">Пока нет совпадений. Добавьте тур в Радар или задайте условия поездки.</template>
-      <template v-else-if="!unavailable">Сейчас подходящих туров нет. Попробуйте другой фильтр или посмотрите <NuxtLink to="/tours">все туры</NuxtLink>.</template>
-      <NuxtLink v-else to="/tours">Перейти к поиску туров</NuxtLink>
+      <template v-else-if="!unavailable">Сейчас подходящих туров нет. Попробуйте другой фильтр или посмотрите <NuxtLink :to="travelLink('/tours')">все туры</NuxtLink>.</template>
+      <NuxtLink v-else :to="travelLink('/tours')">Перейти к поиску туров</NuxtLink>
     </div>
     <div v-else :key="filter" class="rows" aria-live="polite">
-      <NuxtLink v-for="deal in selected" :key="deal.id" :to="toTravel('/tours/'+deal.id)" class="deal">
+      <NuxtLink v-for="deal in selected" :key="deal.id" :to="offerLink(deal.id)" class="deal">
         <div class="photo">
           <img v-if="deal.image" :src="deal.image" alt="" loading="lazy" @error="deal.image=undefined">
           <Plane v-else :size="26" aria-hidden="true" />
@@ -64,13 +64,15 @@
     <aside v-if="!preview">
       <div><h2>Поймать свой тур</h2>
         <p>Укажите бюджет и даты в Радаре. Там же можно включить уведомления о новых турах в Telegram и по почте.</p></div>
-      <NuxtLink to="/account/radar#smart-title" class="travel-link">Настроить Радар <ArrowRight :size="17" /></NuxtLink>
+      <NuxtLink :to="toTravel('/account/radar')+'#smart-title'" class="travel-link">Настроить Радар <ArrowRight :size="17" /></NuxtLink>
     </aside>
   </section>
 </template>
 
 <script setup lang="ts">
 import { ArrowRight, Plane, RefreshCw } from '@lucide/vue'
+import { feedFilter } from '../telegram/model/navigation'
+import { selectionFeedback } from '../telegram/model/sdk'
 import { useApi } from '../../composables/useApi'
 import { useAuth } from '../../composables/useAuth'
 import { useTravelNavigation } from '../../composables/useTravelNavigation'
@@ -87,10 +89,18 @@ const tabs=[
   {key:'soon',label:'Скоро вылет'}, {key:'mine',label:'Для меня'},
 ] as const
 type Filter=typeof tabs[number]['key']
-const filter=ref<Filter>('all')
+const filter=ref<Filter>(props.preview ? 'all' : feedFilter(useRoute().query.filter))
 const api=useApi()
 const {user}=useAuth()
-const {toTravel}=useTravelNavigation()
+const {toTravel,travelLink,inMiniApp}=useTravelNavigation()
+function choose(key:Filter) {
+  filter.value=key
+  if (inMiniApp()) selectionFeedback()
+}
+function offerLink(id:string) {
+  const path=toTravel('/tours/'+id)
+  return inMiniApp() ? {path,query:{feed:filter.value}} : path
+}
 const items=ref<Deal[]>([])
 const loading=ref(true)
 const unavailable=ref(false)

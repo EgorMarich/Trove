@@ -113,7 +113,7 @@ export async function sendSmart(send=botRequest) {
       revoke_hash=$1 WHERE id IN (SELECT id FROM pick) RETURNING id,attempts`,[hash(revoke)])).rows[0]
   if (!job) return false
   const config=telegramConfig()
-  const rows=(await query(`SELECT g.channel,g.wording,g.destination,c.chat_id,c.last_update_id,h.offer,
+  const rows=(await query(`SELECT g.channel,g.wording,g.destination,c.chat_id,c.last_update_id,h.offer,h.fingerprint,
       s.criteria->>'departure' AS departure, s.criteria->>'adults' AS adults
     FROM smart_deliveries d JOIN smart_grants g ON g.id=d.grant_id JOIN smart_searches s ON s.id=g.search_id
     JOIN smart_hits h ON h.search_id=s.id AND h.first_batch=d.batch
@@ -144,9 +144,14 @@ export async function sendSmart(send=botRequest) {
         state='sent'
       } catch { state='uncertain' }
     } else if (config) {
+      const buttons=rows.flatMap(({offer,fingerprint},i)=>offer.offerId ? [[{
+        text:(i+1)+'. '+String(offer.hotel).replace(/[\r\n]/g,' ').slice(0,40)+' · '+Number(offer.amount).toLocaleString('ru-RU')+' ₽',
+        web_app:{url:config.miniAppUrl+'/tours/'+encodeURIComponent(offer.offerId)+'?radar='+encodeURIComponent(fingerprint)},
+      }]] : [])
+      buttons.push([{text:'Открыть Радар',web_app:{url:config.miniAppUrl+'/radar'}}])
       const result=await send(config,'sendMessage',{chat_id:first.chat_id,text:text+'\n\nОтключить уведомления — /stop',
         link_preview_options:{is_disabled:true},
-        reply_markup:{inline_keyboard:[[{text:'Открыть Радар',web_app:{url:config.miniAppUrl+'/radar'}}]]}})
+        reply_markup:{inline_keyboard:buttons}})
       if (!result.ok && result.status===429 && result.retryAfter && job.attempts<3) {
         await query(`UPDATE smart_deliveries SET state='pending',due_at=now()+$2::int*interval '1 second'
           WHERE id=$1 AND state='sending'`,[job.id,Math.min(21600,Math.max(1,result.retryAfter))])

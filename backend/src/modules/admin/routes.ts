@@ -1,3 +1,5 @@
+import { channelDrafts } from '../telegram/channel'
+import { deals } from '../radar/deals'
 import { conversionReport } from '../analytics/conversion-service'
 import { reportDays } from '../analytics/conversion-model'
 import { bodyLimit } from 'hono/body-limit'
@@ -18,6 +20,12 @@ function denied(c:any){return c.json({error:'FORBIDDEN'},403)}
 export const adminRoutes = new Hono()
 adminRoutes.use('*',async(c,next)=>{const user=await activeUser(c);if(!user||!canAccessAdmin(user.role))return c.json({error:'ADMIN_UNAUTHORIZED'},401);(c as any).set('adminUser',user);await next()})
 adminRoutes.get('/me',c=>{const u=(c as any).get('adminUser') as any;return c.json({user:{id:u.id,firstName:u.firstName,lastName:u.lastName,email:u.email,role:u.role}})})
+adminRoutes.get('/telegram/drafts',async c=>{
+  c.header('Cache-Control','private, no-store')
+  if ((c as any).get('adminUser').role!=='admin') return denied(c)
+  const feed=await deals(undefined,false)
+  return c.json({items:channelDrafts(feed.items),unavailable:feed.unavailable})
+})
 adminRoutes.get('/dashboard',async c=>c.json(await getDashboard()))
 adminRoutes.get('/dashboard/trends',async c=>c.json(await getDashboardTrends(Number(c.req.query('days')||14))))
 adminRoutes.get('/users',async c=>{const u=(c as any).get('adminUser') as any;if(!canManageUsers(u.role))return denied(c);const q=c.req.query();return c.json(await listUsers({search:q.search,status:q.status,role:q.role,page:q.page?Number(q.page):1,limit:q.limit?Number(q.limit):25}))})

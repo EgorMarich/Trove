@@ -8,17 +8,23 @@
 </template>
 
 <script setup lang="ts">
-import { House, Search, Heart, TrendingDown, UserRound } from '@lucide/vue'
+import { House, Search, Flame, TrendingDown, UserRound } from '@lucide/vue'
 import { miniRoot, miniSection } from '../model/navigation'
 import { selectionFeedback } from '../model/sdk'
 const route = useRoute()
 const root = computed(() => miniRoot(route.path) ?? '/telegram')
-const active = computed(() => miniSection(route.path))
+const active = computed(() => {
+  if(route.path.startsWith(root.value+'/tours/')) {
+    if (route.query.radar) return 'radar'
+    if (route.query.feed) return 'hot'
+  }
+  return miniSection(route.path)
+})
 const tabs = computed(() => [
   { key: 'home', title: 'Главная', icon: House, to: root.value },
   { key: 'search', title: 'Поиск', icon: Search, to: root.value + '/search' },
-  { key: 'favorites', title: 'Избранное', icon: Heart, to: root.value + '/favorites' },
-  { key: 'radar', title: 'Radar', icon: TrendingDown, to: root.value + '/radar' },
+  { key: 'hot', title: 'Лента', icon: Flame, to: root.value + '/hot' },
+  { key: 'radar', title: 'Радар', icon: TrendingDown, to: root.value + '/radar' },
   { key: 'profile', title: 'Профиль', icon: UserRound, to: root.value + '/profile' },
 ])
 function feedback() { selectionFeedback() }

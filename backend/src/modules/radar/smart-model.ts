@@ -43,7 +43,7 @@ export function bestMatches(items:NormalizedTour[], criteria:Criteria, country:s
     values.set(fingerprint,amount)
     const stars=matchesCriteria(offer,item.tags,criteria)
     if (!stars || country!==s.destination) continue
-    matches.push({fingerprint,observedAt:offer.observedAt,offer:{hotel:s.hotel,country,city:s.city,date:s.departureDate,
+    matches.push({fingerprint,observedAt:offer.observedAt,offer:{offerId:offer.offerId,hotelId:s.hotelId,hotel:s.hotel,country,city:s.city,date:s.departureDate,
       nights:s.duration,stars,meal:s.meal,room:s.room,amount}})
   }
   const unique = new Map(matches.filter(m=>!conflicts.has(m.fingerprint)).map(m=>[m.fingerprint,m]))

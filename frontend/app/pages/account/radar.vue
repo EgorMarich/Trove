@@ -61,14 +61,14 @@
           <footer>
             <div><small>Порог сигнала: {{ item.threshold }}% · {{ item.mode === 'observed' ? 'Новые результаты поиска' : 'Проверка по расписанию, примерно раз в 6 ч' }}</small><small v-if="item.lastCheckedAt">Последняя попытка: {{ timestamp(item.lastCheckedAt) }}</small></div>
             <div class="watch-actions">
-              <NuxtLink :to="toTravel('/tours/' + encodeURIComponent(item.offerId))" class="secondary" @click="openOffer(item.id)">К предложению <ArrowUpRight :size="15" /></NuxtLink>
+              <NuxtLink :to="{path:toTravel('/tours/' + encodeURIComponent(item.offerId)),query:item.providerId==='sletat'?{radar:item.id}:{}}" class="secondary" @click="openOffer(item.id)">К предложению <ArrowUpRight :size="15" /></NuxtLink>
               <button v-if="confirmId !== item.id" class="delete-button" type="button" :disabled="updating" @click="confirmId = item.id"><Trash2 :size="16" /> Удалить</button>
               <template v-else><button class="delete-button" type="button" :disabled="updating" @click="remove(item.id)">Удалить подписку?</button><button class="secondary" @click="confirmId = ''">Отмена</button></template>
             </div>
           </footer>
         </article>
       </section>
-      <p class="fineprint"><Info :size="17" /> История содержит только реальные наблюдения за тем же вариантом. Последняя сохранённая цена не гарантирует наличие или итоговую стоимость. Если предложение больше не открывается, вернитесь к поиску. Сигналы доступны здесь, без email и push.</p>
+      <p class="fineprint"><Info :size="17" /> История содержит только реальные наблюдения за тем же вариантом. Последняя сохранённая цена не гарантирует наличие или итоговую стоимость. Если предложение больше не открывается, вернитесь к поиску. Каналы уведомлений настраиваются отдельно для каждой подписки.</p>
     </template>
   </div>
 </template>
@@ -84,7 +84,7 @@ import { useApi } from '../../../composables/useApi'
 import { useAuth } from '../../../composables/useAuth'
 import { useAnalytics } from '../../../composables/useAnalytics'
 import { basisName, day, money, priceDelta, providerName, statusLabel, timestamp, type RadarResponse } from '../../../features/radar/model/radar'
-const { toTravel, travelLink } = useTravelNavigation()
+const { toTravel, travelLink, inMiniApp } = useTravelNavigation()
 useSeoMeta({ title: 'Trove Radar — мои подписки', robots: 'noindex, nofollow' })
 const api = useApi(), auth = useAuth(), analytics = useAnalytics()
 const data = ref<RadarResponse | null>(null)
@@ -98,6 +98,13 @@ const displayAlerts = computed(() => (data.value?.alerts || []).flatMap(alert =>
   const from = alert.alertFrom
   return item && from !== null ? [{ alert, item, from }] : []
 }))
+function sessionExpired() {
+  if (inMiniApp()) {
+    error.value='Сессия истекла. Закройте приложение и откройте его снова из бота.'
+    return
+  }
+  void navigateTo({path:'/auth/login',query:{redirect:'/account/radar'}})
+}
 async function load() {
   const id = ++version
   error.value = ''
@@ -106,12 +113,12 @@ async function load() {
   try {
     await auth.load()
     if (id !== version) return
-    if (!auth.user.value) { await navigateTo({ path: '/auth/login', query: {redirect: '/account/radar'} }); return }
+    if (!auth.user.value) { return sessionExpired() }
     const response = await api<RadarResponse>('/api/me/radar')
     if (id === version) data.value = response
   } catch (e) {
     if (id !== version) return
-    if ((e as {data?: {error?:string}})?.data?.error === 'UNAUTHORIZED') { data.value = null; await navigateTo({path:'/auth/login',query:{redirect:'/account/radar'}}); return }
+    if ((e as {data?: {error?:string}})?.data?.error === 'UNAUTHORIZED') { data.value = null; return sessionExpired() }
     error.value = 'Не удалось получить подписки. Попробуйте позже.'
   } finally { if (id === version) { loading.value = false; updating.value = false } }
 }
@@ -129,7 +136,7 @@ async function markRead() {
 }
 function openOffer(id: string) { void analytics.track('radar_offer_clicked', {watchId: id}) }
 watch(() => auth.user.value?.id, (next, previous) => {
-  if (previous && previous !== next) { version++; data.value=null; loading.value=false; updating.value=false; void navigateTo('/auth/login') }
+  if (previous && previous !== next) { version++; data.value=null; loading.value=false; updating.value=false; if (!inMiniApp()) void navigateTo('/auth/login') }
 })
 onMounted(async () => { await load(); if (data.value) void analytics.track('radar_opened', {count:data.value.items.length}) })
 onBeforeUnmount(() => version++)

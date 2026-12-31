@@ -1,7 +1,7 @@
 <template>
   <div v-if="tour" class="page journey-ui">
     <div class="tools">
-      <NuxtLink class="back-link" :to="travelLink('/tours')"><ArrowLeft :size="18"/> К поиску</NuxtLink>
+      <NuxtLink class="back-link" :to="returnTo"><ArrowLeft :size="18"/> {{ backLabel }}</NuxtLink>
       <div class="actions">
         <button class="favorite" type="button" :aria-pressed="isFavorite" :disabled="favoriteLoading" @click="toggleFavorite">
           <Heart :size="19" :fill="isFavorite ? 'currentColor' : 'none'" />
@@ -16,6 +16,7 @@
       <span v-if="comparison.message.value">{{ comparison.message.value }}</span>
       <NuxtLink v-if="comparison.count.value" :to="toTravel('/compare')">К сравнению ({{ comparison.count.value }})</NuxtLink>
     </div>
+    <p v-if="priceNotice" class="feedback" role="status">{{ priceNotice }}</p>
     <div class="masthead">
       <header class="title-block">
         <h1>{{ title }}</h1>
@@ -149,13 +150,16 @@
   <div v-else class="not-found">
     <TravelSticker name="map" />
     <h1>Не удалось открыть тур</h1>
-    <p>Предложение могло стать недоступным. Попробуйте загрузить его ещё раз или вернитесь к поиску.</p>
+    <p v-if="viaRadar">Не удалось подтвердить этот вариант поездки. Проверьте подписку в Радаре или повторите поиск.</p>
+    <p v-else>Предложение могло стать недоступным. Попробуйте загрузить его ещё раз или вернитесь к поиску.</p>
     <button class="primary" type="button" @click="loadTour">Повторить</button>
+    <NuxtLink v-if="viaRadar || viaFeed" :to="returnTo">{{ backLabel }}</NuxtLink>
     <NuxtLink :to="travelLink('/tours')">Вернуться к поиску</NuxtLink>
   </div>
 </template>
 
 <script setup lang="ts">
+import { miniBackPath } from '../../../features/telegram/model/navigation'
 import { useTravelNavigation } from '@composables/useTravelNavigation'
 import { computed, onMounted, onBeforeUnmount, ref, watch, type Component } from 'vue'
 import {
@@ -167,7 +171,7 @@ import {
 import { badgeLabel } from '@entities/tours/model/tour'
 import { useTours } from '@composables/useTours'
 import { useApi } from '@composables/useApi'
-import type { Tour } from '../../../types/tours'
+import type { Tour, TourDetailResponse } from '../../../types/tours'
 import { useAnalytics } from '../../../composables/useAnalytics'
 import { useAuth } from '../../../composables/useAuth'
 import { usePersonalization } from '../../../composables/usePersonalization'
@@ -185,7 +189,7 @@ import {
   distinctLabels, guestLabel, mapLinks, mealName, nightsLabel, roomTitle, showFlight, tourPhotos, webUrl,
 } from '../../../features/tour-detail/model/presentation'
 
-const { toTravel, travelLink } = useTravelNavigation()
+const { toTravel, travelLink, inMiniApp } = useTravelNavigation()
 const facilityIcons: Record<string, Component> = {
   'бассейн': Waves, 'открытый бассейн': Waves, 'крытый бассейн': Waves,
   'wi-fi': Wifi, wifi: Wifi, 'интернет': Wifi, 'ресторан': Utensils, 'питание': Utensils,
@@ -207,6 +211,12 @@ interface HotelRoom {
 }
 
 const route = useRoute()
+const viaRadar=computed(()=>route.query.radar!==undefined)
+const viaFeed=computed(()=>inMiniApp() && !!route.query.feed)
+const returnTo=computed(()=>viaRadar.value ? toTravel('/account/radar') :
+  viaFeed.value ? miniBackPath(route.path,false,route.query) : travelLink('/tours'))
+const backLabel=computed(()=>viaRadar.value ? 'В Радар' : viaFeed.value ? 'К ленте' : 'К поиску')
+const priceNotice=ref('')
 const analytics = useAnalytics()
 const auth = useAuth()
 const api = useApi()
@@ -403,8 +413,20 @@ const loadTour = async () => {
   favoriteLoading.value = false
   favoriteError.value = ''
   try {
-    const detail = await getDetail(id)
+    priceNotice.value=''
+    const detail: (TourDetailResponse & {previous?:number}) | null = viaRadar.value
+      ? await api<TourDetailResponse & {previous:number}>('/api/me/radar/resolve',{
+          method:'POST',body:{id,key:route.query.radar},retry:0,
+        })
+      : await getDetail(id)
     if (version !== requestVersion || !detail?.item) return
+    if (viaRadar.value && detail.previous) {
+      const current=detail.item.fullPrice || detail.item.price
+      if (current!==detail.previous) {
+        const money=new Intl.NumberFormat('ru-RU',{style:'currency',currency:detail.item.currency,minimumFractionDigits:0})
+        priceNotice.value='Цена изменилась с момента проверки в Радаре. Было '+money.format(detail.previous)+', сейчас '+money.format(current)+'.'
+      }
+    }
     tour.value = detail.item
     providerId.value = detail.provider.id
     commerceMode.value = detail.provider.commerce?.mode ?? 'search-only'
@@ -426,7 +448,7 @@ onMounted(() => {
   window.addEventListener('resize', syncSection)
   void loadTour()
 })
-watch(() => route.params.id, id => { if (id) void loadTour() })
+watch([() => route.params.id, () => route.query.radar], ([id]) => { if (id) void loadTour() })
 onBeforeUnmount(() => {
   requestVersion++
   cancelAnimationFrame(frame)

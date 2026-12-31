@@ -10,6 +10,10 @@
       <img class="welcome-bag" src="/images/bagage.png" alt="" aria-hidden="true" />
     </header>
     <MiniSearch />
+    <MiniMatches v-if="auth.user.value" :key="auth.user.value.id" :root="root" />
+    <NuxtLink class="feed-entry" :to="root+'/hot'" @click="selectionFeedback">
+      <Flame :size="21"/><span>Горящие туры и снижение цен</span><ArrowUpRight :size="18"/>
+    </NuxtLink>
     <div class="mini-banners">
       <NuxtLink :to="root + '/radar'" class="mini-banner radar-banner" @click="selectionFeedback">
         <span><span class="banner-kicker">Trove Radar</span><strong>Цена может стать ниже</strong><small>Следи за выбранным туром</small></span>
@@ -28,7 +32,8 @@
 
 <script setup lang="ts">
 import TravelSticker from '../../../shared/ui/motion/TravelSticker.vue'
-import { ArrowUpRight } from '@lucide/vue'
+import MiniMatches from '@features/telegram/ui/MiniMatches.vue'
+import { ArrowUpRight, Flame } from '@lucide/vue'
 import { useAuth } from '@composables/useAuth'
 import MiniPicks from '@features/telegram/ui/MiniPicks.vue'
 import MiniSearch from '@features/telegram/ui/MiniSearch.vue'
@@ -41,7 +46,8 @@ const firstName = computed(() => auth.user.value?.firstName)
 </script>
 
 <style scoped lang="scss">
-.mini-home{width:min(640px,100%);margin:0 auto;padding:10px 16px 24px;display:grid;gap:14px}
+.feed-entry{display:flex;align-items:center;gap:10px;padding:14px 12px;color:var(--ink);font-weight:750;font-size:15px;text-decoration:none;border-block:1px solid var(--line)}.feed-entry span{flex:1}
+.mini-home{width:min(640px,100%);margin:0 auto;padding:10px 16px 24px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .mini-welcome{position:relative;isolation:isolate;min-height:218px;display:flex;align-items:flex-start;overflow:hidden;padding:22px;border-radius:18px;background:#d8f49b;color:#152a11}
 .mini-welcome > div{position:relative;z-index:2;max-width:67%;min-width:0}.mini-welcome p{margin:0;font-size:13px;font-weight:650;line-height:1.45;overflow-wrap:anywhere}.mini-welcome h1{margin:10px 0 12px;font-family:var(--font-display);font-size:clamp(38px,12vw,62px);font-weight:850;line-height:.96;letter-spacing:-.06em}
 .welcome-bag,.welcome-sun{position:absolute;background:transparent;object-fit:contain;pointer-events:none;filter:drop-shadow(0 6px 6px #152a1120)}.welcome-bag{width:44%;max-width:180px;right:-5px;bottom:1px;transform:rotate(8deg);animation:mini-float 5s ease-in-out infinite}.welcome-sun{width:23%;max-width:90px;right:9px;top:8px;animation:mini-float 6s ease-in-out -1s infinite}

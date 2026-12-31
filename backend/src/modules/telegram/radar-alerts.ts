@@ -37,7 +37,7 @@ export async function sendRadar(config: TelegramConfig, send = botRequest) {
       FROM pick WHERE q.point_id=pick.point_id RETURNING q.point_id,q.attempts`,[config.botId])).rows[0]
   if (!job) return
   // Re-read consent, current price, account and bot binding after each claim, including retries.
-  const row = (await query(`SELECT c.chat_id,c.last_update_id,p.alert_from,p.amount,w.currency,w.snapshot,w.offer_id
+  const row = (await query(`SELECT c.chat_id,c.last_update_id,p.alert_from,p.amount,w.currency,w.snapshot,w.offer_id,w.provider_id,w.id AS watch_id
     FROM telegram_radar_queue q JOIN radar_price_points p ON p.id=q.point_id
     JOIN radar_watches w ON w.id=p.watch_id
     JOIN users u ON u.id=w.user_id AND u.status='active'
@@ -64,7 +64,8 @@ export async function sendRadar(config: TelegramConfig, send = botRequest) {
     text:['Trove Radar · Цена снизилась',name,format.format(Number(row.alert_from))+' → '+format.format(Number(row.amount)),
       'Проверьте актуальную цену и наличие в карточке тура.','Отключить уведомления — /stop'].filter(Boolean).join('\n'),
     link_preview_options:{is_disabled:true},
-    reply_markup:{inline_keyboard:[[{text:'Открыть тур',web_app:{url:config.miniAppUrl+'/tours/'+encodeURIComponent(row.offer_id)}}]]},
+    reply_markup:{inline_keyboard:[[{text:'Открыть тур',web_app:{url:config.miniAppUrl+'/tours/'+encodeURIComponent(row.offer_id)
+      +(row.provider_id==='sletat'?'?radar='+encodeURIComponent(row.watch_id):'')}}]]},
   })
   if (!result.ok && result.status===429 && result.retryAfter && job.attempts<3) {
     await query(`UPDATE telegram_radar_queue SET state='pending',lease_until=NULL,
