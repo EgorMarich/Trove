@@ -70,4 +70,32 @@ if [ "${NUXT_PUBLIC_USE_DEMO_FALLBACK:-false}" != "false" ]; then
   exit 1
 fi
 
+# Reject contradictory feature settings without printing credentials.
+if [ "${RADAR_SLETAT_ENABLED:-false}" = true ] || [ "${RADAR_SMART_ENABLED:-false}" = true ] || [ "${SLETAT_ACTUALIZATION_ENABLED:-false}" = true ] || [ "${COMMERCE_AFFILIATE_ENABLED:-false}" = true ]; then
+  : "${SLETAT_LOGIN:?SLETAT_LOGIN is required for package features}"
+  : "${SLETAT_PASSWORD:?SLETAT_PASSWORD is required for package features}"
+fi
+if [ "${COMMERCE_AFFILIATE_ENABLED:-false}" = true ]; then
+  [ -n "${COMMERCE_TRAVELATA_LINK:-}${COMMERCE_LEVEL_TRAVEL_LINK:-}" ] || { echo "ERROR: configure at least one approved partner" >&2; exit 1; }
+  for link in "${COMMERCE_TRAVELATA_LINK:-}" "${COMMERCE_LEVEL_TRAVEL_LINK:-}"; do
+    [ -z "$link" ] && continue
+    printf '%s' "$link" | grep -Eq '^https://tp[.]st/[A-Za-z0-9_-]{3,80}([?][^#[:space:]]*)?$' || { echo "ERROR: invalid partner link" >&2; exit 1; }
+  done
+fi
+if [ "${TELEGRAM_RADAR_ENABLED:-false}" = true ] || [ "${SMART_TELEGRAM_ENABLED:-false}" = true ]; then
+  [ "${TELEGRAM_ENABLED:-false}" = true ] || { echo "ERROR: Telegram alerts require TELEGRAM_ENABLED" >&2; exit 1; }
+fi
+if [ "${TELEGRAM_ENABLED:-false}" = true ]; then
+  : "${TELEGRAM_BOT_TOKEN:?missing TELEGRAM_BOT_TOKEN}"
+  : "${TELEGRAM_BOT_USERNAME:?missing TELEGRAM_BOT_USERNAME}"
+  : "${TELEGRAM_WEBHOOK_SECRET:?missing TELEGRAM_WEBHOOK_SECRET}"
+fi
+if [ "${SMART_TELEGRAM_ENABLED:-false}" = true ] || [ "${SMART_EMAIL_ENABLED:-false}" = true ]; then
+  [ "${RADAR_SMART_ENABLED:-false}" = true ] || { echo "ERROR: search alerts require RADAR_SMART_ENABLED" >&2; exit 1; }
+fi
+if [ "${SMART_EMAIL_ENABLED:-false}" = true ]; then
+  [ "${TROVE_MAIL_MODE:-off}" = resend ] || { echo "ERROR: SMART_EMAIL_ENABLED needs production delivery" >&2; exit 1; }
+  : "${TROVE_MAIL_FROM:?missing TROVE_MAIL_FROM}"
+  : "${RESEND_API_KEY:?missing RESEND_API_KEY}"
+fi
 echo "Production preflight OK for ${TROVE_DOMAIN}"

@@ -6,9 +6,7 @@ set -eu
 fail() { echo "SMOKE FAIL: $1" >&2; exit 1; }
 check() {
   name="$1"; url="$2"; expected="$3"
-  body="$(mktemp)"
-  trap 'rm -f "$body"' EXIT INT TERM
-  status="$(curl -sS -L -o "$body" -w '%{http_code}' --max-time 15 "$url" || true)"
+  status="$(curl -sS -L -o /dev/null -w '%{http_code}' --max-time 15 "$url" || true)"
   [ "$status" = "$expected" ] || fail "$name returned HTTP $status (expected $expected)"
   echo "PASS $name ($status)"
 }
@@ -23,4 +21,7 @@ check "commerce partners" "$TROVE_BASE_URL/api/commerce/partners" 200
 check "robots" "$TROVE_BASE_URL/robots.txt" 200
 check "sitemap" "$TROVE_BASE_URL/sitemap.xml" 200
 
-echo "Production smoke checks passed"
+echo "HTTP checks passed. This does not verify inventory or partner availability."
+if [ "$#" -gt 0 ]; then
+  node "$(dirname "$0")/check-launch.mjs" "$1"
+fi

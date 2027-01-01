@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto'
 if (process.env.NODE_ENV !== 'test' || process.env.TROVE_DISPOSABLE_TEST_DB !== 'true'
   || !process.env.DATABASE_URL || !process.env.REDIS_URL
   || process.env.PAYMENT_PROVIDER !== 'disabled') throw new Error('DISPOSABLE_TEST_DATABASE_REQUIRED')
+process.env.SLETAT_LOGIN = ''
+process.env.SLETAT_PASSWORD = ''
 process.env.COMMERCE_AFFILIATE_ENABLED = 'false'
 process.env.COMMERCE_TRAVELATA_LINK = 'https://tp.st/TEST_ONLY'
 process.env.COMMERCE_LEVEL_TRAVEL_LINK = 'https://tp.st/TEST_ONLY_B'
@@ -45,6 +47,46 @@ test('affiliate launch: real DB, Redis, API permissions and checkout boundary',a
   try {
     const guest=client()
     assert.equal((await guest('/api/ready')).status,200)
+    // CI only, isolated database. Simulate an incomplete migration ledger without changing application data.
+    for (const migration of ['024_telegram_radar_queue.sql','031_offer_prices.sql']) {
+      const temp='qa_'+suffix+'_'+migration
+      const changed=await query('UPDATE schema_migrations SET version=$1 WHERE version=$2',[temp,migration])
+      assert.equal(changed.rowCount,1)
+      try {
+        const response=await guest('/api/ready')
+        assert.equal(response.status,503)
+        assert.equal(response.body.database.migrationsReady,false)
+      } finally {
+        await query('UPDATE schema_migrations SET version=$1 WHERE version=$2',[migration,temp])
+      }
+    }
+    assert.equal((await guest('/api/ready')).status,200)
+    // In-process requests have no remote address. Seed the shared quota without calling providers.
+    const countries=await guest('/api/countries')
+    assert.equal(countries.status,503)
+    assert.deepEqual(countries.body,{error:'COUNTRIES_UNAVAILABLE'})
+    const firstPage=await guest('/api/tours')
+    assert.equal(firstPage.status,200)
+    assert.equal(firstPage.body.requestedProviders,0)
+    const bucket=(process.env.REDIS_KEY_PREFIX || 'trove:')+'rate:unknown:package-search'
+    await redis!.set(bucket,'30','EX',60)
+    try {
+      for (const path of ['/api/tours','/api/personalization/recommendations']) {
+        const limited=await guest(path)
+        assert.equal(limited.status,429)
+        assert.equal(limited.body.error,'RATE_LIMITED')
+        assert.ok(limited.body.retryAfter>0)
+      }
+      const next=await guest('/api/tours?page=2&searchId='+firstPage.body.searchId)
+      assert.equal(next.status,200)
+      assert.equal(next.body.page,2)
+      assert.equal(next.body.searchId,firstPage.body.searchId)
+      const expired=await guest('/api/tours?searchId='+randomUUID())
+      assert.equal(expired.status,409)
+      assert.equal(expired.body.code,'SEARCH_EXPIRED')
+    } finally {
+      await redis!.del(bucket)
+    }
     const health=await guest('/api/health')
     assert.equal(health.body.payment.provider,null)
     assert.equal(health.body.payment.newRealCheckout,false)
