@@ -1,5 +1,7 @@
 # Trove production deployment
 
+For Dokploy and prebuilt GHCR images use the [Dokploy runbook](../docs/dokploy.md). The steps below cover standalone Caddy deployments.
+
 ## 1. Prepare environment
 
 Copy `deploy/.env.production.example` to `deploy/.env.production` and replace every `CHANGE_ME` value with real secrets.

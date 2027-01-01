@@ -1,5 +1,7 @@
 # Trove — Production Readiness (affiliate-only)
 
+For an existing Dokploy server use the [Traefik and GHCR runbook](dokploy.md).
+
 See the [launch audit and acceptance checklist](launch-audit.md) for the release decision, manual checks and rollback.
 
 ## Launch contract

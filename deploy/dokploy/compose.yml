@@ -1,0 +1,199 @@
+# Standalone Compose for Dokploy. Do not also add domains in the UI.
+x-log: &log
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  guard:
+    image: ghcr.io/egormarich/trove-backend:${TROVE_RELEASE:?set TROVE_RELEASE}
+    restart: "no"
+    logging: *log
+    network_mode: none
+    command: ["node", "scripts/check-release.mjs"]
+    environment:
+      TROVE_ENV: ${TROVE_ENV:?set TROVE_ENV}
+      TROVE_DOMAIN: ${TROVE_DOMAIN:?set TROVE_DOMAIN}
+      TROVE_RELEASE: ${TROVE_RELEASE:?set TROVE_RELEASE}
+      TROVE_ALLOWED_CIDRS: ${TROVE_ALLOWED_CIDRS:?set TROVE_ALLOWED_CIDRS}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      OPS_METRICS_TOKEN: ${OPS_METRICS_TOKEN:?set OPS_METRICS_TOKEN}
+      SMART_EMAIL_ENABLED: ${SMART_EMAIL_ENABLED:-false}
+      SMART_TELEGRAM_ENABLED: ${SMART_TELEGRAM_ENABLED:-false}
+      TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-false}
+      RADAR_WORKER_ENABLED: ${RADAR_WORKER_ENABLED:-false}
+      TROVE_MAIL_MODE: ${TROVE_MAIL_MODE:-off}
+
+  postgres:
+    image: postgres:17-alpine
+    logging: *log
+    restart: unless-stopped
+    depends_on:
+      guard:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    networks:
+      data:
+        aliases: ["trove-${TROVE_ENV:?set TROVE_ENV}-db"]
+    volumes:
+      - trove_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:8-alpine
+    logging: *log
+    restart: unless-stopped
+    depends_on:
+      guard:
+        condition: service_completed_successfully
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}", "--appendonly", "yes"]
+    networks:
+      data:
+        aliases: ["trove-${TROVE_ENV:?set TROVE_ENV}-cache"]
+    volumes:
+      - trove_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    image: ghcr.io/egormarich/trove-backend:${TROVE_RELEASE:?set TROVE_RELEASE}
+    logging: *log
+    restart: "no"
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@trove-${TROVE_ENV}-db:5432/${POSTGRES_DB}
+      DATABASE_SSL: "false"
+    networks: [data]
+    command: ["node", "scripts/migrate.mjs"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    image: ghcr.io/egormarich/trove-backend:${TROVE_RELEASE:?set TROVE_RELEASE}
+    logging: *log
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      TROVE_ENV: ${TROVE_ENV:?set TROVE_ENV}
+      PORT: 3001
+      HOST: 0.0.0.0
+      TRUST_PROXY: "true"
+      FRONTEND_ORIGIN: https://${TROVE_DOMAIN:?set TROVE_DOMAIN}
+      TELEGRAM_RADAR_ENABLED: ${TELEGRAM_RADAR_ENABLED:-false}
+      TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-false}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@trove-${TROVE_ENV}-db:5432/${POSTGRES_DB}
+      DATABASE_SSL: "false"
+      DATABASE_SSL_REQUIRED: "false"
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@trove-${TROVE_ENV}-cache:6379
+      REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-trove:}
+      PAYMENT_PROVIDER: disabled
+      BOOKING_NATIVE_BOOKING_ENABLED: "false"
+      TOUR_INQUIRIES_ENABLED: "false"
+      RECONCILIATION_WORKER_ENABLED: "false"
+      COMMERCE_AFFILIATE_ENABLED: ${COMMERCE_AFFILIATE_ENABLED:-false}
+      COMMERCE_TRAVELATA_LINK: ${COMMERCE_TRAVELATA_LINK:-}
+      COMMERCE_LEVEL_TRAVEL_LINK: ${COMMERCE_LEVEL_TRAVEL_LINK:-}
+      SLETAT_LOGIN: ${SLETAT_LOGIN:-}
+      SLETAT_PASSWORD: ${SLETAT_PASSWORD:-}
+      SLETAT_ACTUALIZATION_ENABLED: ${SLETAT_ACTUALIZATION_ENABLED:-false}
+      RADAR_SLETAT_ENABLED: ${RADAR_SLETAT_ENABLED:-false}
+      RADAR_SMART_ENABLED: ${RADAR_SMART_ENABLED:-false}
+      SMART_TELEGRAM_ENABLED: ${SMART_TELEGRAM_ENABLED:-false}
+      SMART_EMAIL_ENABLED: ${SMART_EMAIL_ENABLED:-false}
+      TROVE_MAIL_MODE: ${TROVE_MAIL_MODE:-off}
+      TROVE_MAIL_FROM: ${TROVE_MAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RADAR_WORKER_ENABLED: ${RADAR_WORKER_ENABLED:-false}
+      OPS_METRICS_TOKEN: ${OPS_METRICS_TOKEN:?set OPS_METRICS_TOKEN}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      data: {}
+      app:
+        aliases: ["trove-${TROVE_ENV}-api"]
+      edge: {}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${TROVE_EDGE_NETWORK:-dokploy-network}"
+      - "traefik.http.routers.trove-${TROVE_ENV}-api.rule=Host(`${TROVE_DOMAIN}`) && (Path(`/api`) || PathPrefix(`/api/`))"
+      - "traefik.http.routers.trove-${TROVE_ENV}-api.entrypoints=websecure"
+      - "traefik.http.routers.trove-${TROVE_ENV}-api.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.trove-${TROVE_ENV}-api.priority=100"
+      - "traefik.http.routers.trove-${TROVE_ENV}-api.service=trove-${TROVE_ENV}-api"
+      - "traefik.http.routers.trove-${TROVE_ENV}-api.middlewares=trove-${TROVE_ENV}-api-access"
+      - "traefik.http.middlewares.trove-${TROVE_ENV}-api-access.ipallowlist.sourcerange=${TROVE_ALLOWED_CIDRS:?set TROVE_ALLOWED_CIDRS}"
+      - "traefik.http.services.trove-${TROVE_ENV}-api.loadbalancer.server.port=3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    image: ghcr.io/egormarich/trove-frontend:${TROVE_RELEASE:?set TROVE_RELEASE}
+    logging: *log
+    restart: unless-stopped
+    environment:
+      NUXT_API_INTERNAL_BASE_URL: http://trove-${TROVE_ENV}-api:3001
+      NUXT_PUBLIC_API_BASE_URL: /api
+      NUXT_PUBLIC_SITE_URL: https://${TROVE_DOMAIN:?set TROVE_DOMAIN}
+      NUXT_PUBLIC_USE_DEMO_FALLBACK: "false"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      app: {}
+      edge: {}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${TROVE_EDGE_NETWORK:-dokploy-network}"
+      - "traefik.http.routers.trove-${TROVE_ENV}-web.rule=Host(`${TROVE_DOMAIN}`)"
+      - "traefik.http.routers.trove-${TROVE_ENV}-web.entrypoints=websecure"
+      - "traefik.http.routers.trove-${TROVE_ENV}-web.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.trove-${TROVE_ENV}-web.priority=50"
+      - "traefik.http.routers.trove-${TROVE_ENV}-web.service=trove-${TROVE_ENV}-web"
+      - "traefik.http.routers.trove-${TROVE_ENV}-web.middlewares=trove-${TROVE_ENV}-web-access"
+      - "traefik.http.middlewares.trove-${TROVE_ENV}-web-access.ipallowlist.sourcerange=${TROVE_ALLOWED_CIDRS:?set TROVE_ALLOWED_CIDRS}"
+      - "traefik.http.services.trove-${TROVE_ENV}-web.loadbalancer.server.port=3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+networks:
+  data:
+    internal: true
+  app: {}
+  edge:
+    external: true
+    name: ${TROVE_EDGE_NETWORK:-dokploy-network}
+
+volumes:
+  trove_postgres_data:
+  trove_redis_data:

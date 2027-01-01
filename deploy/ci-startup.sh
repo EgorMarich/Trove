@@ -28,3 +28,9 @@ for(const route of ['/','/hot','/tours','/support','/legal/terms','/legal/privac
 }
 console.log('Production images started with the disposable database, no live integrations')
 JS
+
+# Reuse the exact runtime images that passed the smoke test for Dokploy and GHCR.
+for part in backend frontend; do
+  image=$(docker inspect -f '{{.Image}}' "$(compose ps -q "$part")")
+  docker tag "$image" "ghcr.io/egormarich/trove-$part:${GITHUB_SHA:?}"
+done
