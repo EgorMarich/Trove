@@ -65,9 +65,9 @@ test('affiliate launch: real DB, Redis, API permissions and checkout boundary',a
     const countries=await guest('/api/countries')
     assert.equal(countries.status,503)
     assert.deepEqual(countries.body,{error:'COUNTRIES_UNAVAILABLE'})
-    const first=await guest('/api/tours')
-    assert.equal(first.status,200)
-    assert.equal(first.body.requestedProviders,0)
+    const firstPage=await guest('/api/tours')
+    assert.equal(firstPage.status,200)
+    assert.equal(firstPage.body.requestedProviders,0)
     const bucket=(process.env.REDIS_KEY_PREFIX || 'trove:')+'rate:unknown:package-search'
     await redis!.set(bucket,'30','EX',60)
     try {
@@ -77,10 +77,10 @@ test('affiliate launch: real DB, Redis, API permissions and checkout boundary',a
         assert.equal(limited.body.error,'RATE_LIMITED')
         assert.ok(limited.body.retryAfter>0)
       }
-      const next=await guest('/api/tours?page=2&searchId='+first.body.searchId)
+      const next=await guest('/api/tours?page=2&searchId='+firstPage.body.searchId)
       assert.equal(next.status,200)
       assert.equal(next.body.page,2)
-      assert.equal(next.body.searchId,first.body.searchId)
+      assert.equal(next.body.searchId,firstPage.body.searchId)
       const expired=await guest('/api/tours?searchId='+randomUUID())
       assert.equal(expired.status,409)
       assert.equal(expired.body.code,'SEARCH_EXPIRED')
