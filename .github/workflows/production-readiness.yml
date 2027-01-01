@@ -1,5 +1,6 @@
 name: Trove readiness
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [master]
@@ -118,3 +119,44 @@ jobs:
           node-version: '22'
       - run: node --test deploy/check-launch.test.mjs
       - run: sh deploy/ci-startup.sh
+      - run: node --test deploy/dokploy/*.test.mjs
+      - run: sh deploy/dokploy/ci.sh
+      - name: Pack verified images
+        if: &publish >-
+          github.repository == 'EgorMarich/Trove' && github.ref == 'refs/heads/master' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          vars.TROVE_PUBLISH_IMAGES == 'true'
+        run: bash deploy/dokploy/images.sh pack
+      - uses: actions/upload-artifact@v4
+        if: *publish
+        with:
+          name: verified-images-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/trove.tar.gz
+            ${{ runner.temp }}/trove.sha256
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+  publish:
+    needs: [backend, frontend, compose]
+    if: *publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-images-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - run: bash deploy/dokploy/images.sh publish
+      - if: always()
+        run: docker logout ghcr.io

@@ -15,7 +15,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --prod --frozen-lockfile
 COPY --from=build /app/dist ./dist
 COPY db ./db
-COPY scripts/migrate.mjs scripts/migration-runner.mjs ./scripts/
+COPY scripts/migrate.mjs scripts/migration-runner.mjs scripts/check-release.mjs ./scripts/
 COPY scripts-migrate.sh ./scripts-migrate.sh
 RUN chmod +x ./scripts-migrate.sh
 EXPOSE 3001
