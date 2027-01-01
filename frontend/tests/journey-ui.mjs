@@ -52,6 +52,7 @@ const fixtures = {
   '/api/commerce/inquiries/config':{enabled:true},
   '/api/commerce/inquiries':{id:'42'},
   '/api/commerce/partners':{items:[{id:'travelata',name:'Travelata'}]},
+  '/api/tours/option-1':{item:selection[1],provider:{id:'sletat',name:'Пример',capabilities:{}}},
   '/api/tours/resort':{item:offer,provider:{id:'sletat',name:'Пример',capabilities:{details:true},commerce:{mode:'offer-redirect'}}},
   '/api/tours/resort/details':{status:'observed',quote:{amount:141000,currency:'RUB'},transportIncluded:false},
   '/api/hotels/456/rooms':{rooms:[{name:'Двухместный',photos:[album[2]],amenities:['Балкон']}]},
@@ -63,7 +64,10 @@ const fixtures = {
   '/api/me/loyalty':{item:{bookingsCount:3,label:'Путешественник',personalDiscountPercent:5,totalSavings:24000,nextLevelBookings:4}},
   '/api/me/radar':{items:[{id:'p1',providerId:'sletat',offerId:'resort',currency:'RUB',mode:'observed',status:'tracking',
     initialPrice:181000,lastPrice:148900,lastObservedAt:offer.priceUpdatedAt,threshold:5,basis:'offer',snapshot:offer,history:historyPoints}],alerts:[],unread:2},
-  '/api/telegram/status':{enabled:true},
+  '/api/telegram/status':{enabled:true,linked:true},
+  '/api/auth/telegram/login':{user:{id:'fixture'}},
+  '/api/me/radar/resolve':{previous:161000,item:offer,provider:{id:'sletat',name:'Пример',capabilities:{}}},
+  '/api/admin/telegram/drafts':{items:[{id:'p',text:'Анталья · Отель у моря',path:'/tours?destination=Turkey',expires:Date.now()+900000}]},
   '/api/tours/fixture':{item:tour,provider:{id:'fixture',name:'Тест',capabilities:{},commerce:{nativeCheckout:true}}},
   '/api/payments/intents/fixture/reconcile':{item:{status:'failed',amount:148900,currency:'RUB'}}
 }
@@ -77,6 +81,11 @@ try {
   }
   browser=await chromium.launch({channel:'chrome',headless:true})
   const page=await browser.newPage({hasTouch:true,locale:'ru-RU'})
+  await page.addInitScript(()=>{
+    if(location.pathname.startsWith('/telegram')) window.Telegram={WebApp:{
+      initData:'local-sdk-fixture',BackButton:{show(){},hide(){},onClick(fn){window.miniBack=fn},offClick(){}}
+    }}
+  })
   let smartItems=[]
   const smartChannels={revision:'',available:{email:true,telegram:true},linked:{email:true,telegram:true},
     wording:{email:'Получать на почту новые туры по этой подписке.',telegram:'Сообщать в Telegram о новых турах по этой подписке.'},
@@ -102,8 +111,8 @@ try {
     if(url.pathname==='/api/me/smart-searches'){
       if(route.request().method()==='POST'){
         const criteria=route.request().postDataJSON()
-        smartItems=[{criteria,id:'qa',jobs:[],hits:[{id:'one',unread:true,found_at:new Date().toISOString(),
-          offer:{country:'Турция',city:'Анталья',date:criteria.from,nights:8,stars:5,meal:'AI',hotel:'Пример отеля',room:'Стандарт',amount:108000}}]}]
+        smartItems=[{criteria,id:'qa',jobs:[],hits:[{id:'a'.repeat(64),unread:true,found_at:new Date().toISOString(),
+          offer:{offerId:'resort',country:'Турция',city:'Анталья',date:criteria.from,nights:8,stars:5,meal:'AI',hotel:'Пример отеля',room:'Стандарт',amount:108000}}]}]
         return route.fulfill({json:{created:true}})
       }
       return route.fulfill({json:{items:smartItems,enabled:true}})
@@ -245,6 +254,35 @@ try {
     await channels.getByText('Подключить почту').waitFor()
     await channels.getByText('Отключить',{exact:true}).click()
     await channels.getByText('Включить Telegram').waitFor()
+    if (mobile) {
+      await page.goto(base+'/telegram')
+      await page.locator('.mini-nav').waitFor()
+      await page.locator('.matches .match').waitFor()
+      await snapshot('mini-home')
+      await check('mini-matches-'+width,'.matches')
+      await page.locator('.mini-nav a[href="/telegram/hot"]').tap()
+      await page.locator('.mini-feed .deal').first().waitFor()
+      await snapshot('mini-feed')
+      await page.locator('.mini-feed .filters button').last().click()
+      assert.equal(await page.locator('.mini-feed .deal').getAttribute('href'),'/telegram/tours/option-1?feed=mine')
+      await page.locator('.mini-feed .deal').click()
+      await page.locator('.back-link').filter({hasText:'К ленте'}).waitFor()
+      await page.evaluate(()=>window.miniBack())
+      await page.waitForURL(/\/telegram\/hot\?filter=mine$/)
+      await page.locator('.mini-feed .deal').first().waitFor()
+      assert.equal(await page.locator('.mini-feed .deal').count(),1)
+      await page.locator('.mini-nav a[href="/telegram/radar"]').click()
+      await page.locator('.catch .hit a').waitFor()
+      await snapshot('mini-radar')
+      const opening=page.waitForRequest(r=>r.url().endsWith('/api/me/radar/resolve'))
+      await page.locator('.catch .hit a').click()
+      assert.deepEqual((await opening).postDataJSON(),{id:'resort',key:'a'.repeat(64)})
+      await page.getByText(/Цена изменилась с момента проверки/).waitFor()
+      await snapshot('mini-offer')
+      await page.evaluate(()=>window.miniBack())
+      await page.waitForURL(/\/telegram\/radar$/)
+      await page.locator('.catch .hit').waitFor()
+    }
     await page.goto(base+'/account/bookings')
     await check('trips-'+width,'.trip-bag')
     await page.goto(base+'/tours/package')
@@ -279,6 +317,11 @@ try {
     await drawer.locator('button[type=submit]').click()
     assert.equal((await edit).postDataJSON().commission,'7500.25')
     await page.getByText("Заявка №42 перенесена в архив.").waitFor()
+    if (!mobile) {
+      await page.locator('a[href="/admin/telegram"]').first().click()
+      await page.locator('.drafts .post').waitFor()
+      await snapshot('channel')
+    }
     await page.goto(base+'/tours/resort')
     await page.locator('.switcher span').getByText('1 / 5').waitFor()
     await page.locator('.room-row').waitFor()

@@ -4,7 +4,10 @@
       <header class="mini-topbar">
         <NuxtLink :to="root" aria-label="Trove, главная"><img src="/logo/trove-logo.svg" alt="" /><span class="mini-wordmark">Trove</span></NuxtLink>
         <span v-if="preview" class="preview-label">Локальный просмотр</span>
+        <div class="top-tools">
+        <NuxtLink :to="root + '/favorites'" class="top-action" aria-label="Избранное"><Heart :size="20"/></NuxtLink>
         <NuxtLink :to="root + '/compare'" class="top-action" aria-label="Сравнить туры"><Scale :size="21"/><span v-if="comparison.count.value">{{ comparison.count.value }}</span></NuxtLink>
+        </div>
       </header>
       <main v-if="preview && !auth.user.value && protectedPreview" class="preview-login">
         <h1>Войди в Trove</h1>
@@ -58,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-import { Scale } from '@lucide/vue'
+import { Scale, Heart } from '@lucide/vue'
 import { useAuth, type AuthUser } from '@composables/useAuth'
 import { useApi } from '@composables/useApi'
 import { useComparison } from '@composables/useComparison'
@@ -101,8 +104,8 @@ function updateInsets() {
   }))
 }
 function nativeBack() {
-  const destination = miniBackPath(route.path, Boolean(lastCatalog.value))
-  void navigateTo({ path: destination, query: destination === root.value + '/tours' ? lastCatalog.value ?? {} : {} })
+  const destination = miniBackPath(route.path, Boolean(lastCatalog.value),route.query)
+  void navigateTo(destination === root.value + '/tours' ? {path:destination,query:lastCatalog.value ?? {}} : destination)
 }
 function updateBack() {
   try {
@@ -197,7 +200,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
-.tg-shell{--tg-top:env(safe-area-inset-top,0px);--tg-bottom:env(safe-area-inset-bottom,0px);--tg-left:env(safe-area-inset-left,0px);--tg-right:env(safe-area-inset-right,0px);--mini-nav-height:calc(64px + var(--tg-bottom));--header-height:56px;min-height:100dvh;background:var(--canvas);color:var(--ink);padding:var(--tg-top) var(--tg-right) 0 var(--tg-left)}
+.top-tools{display:flex;gap:6px;flex:none}.tg-shell{--tg-top:env(safe-area-inset-top,0px);--tg-bottom:env(safe-area-inset-bottom,0px);--tg-left:env(safe-area-inset-left,0px);--tg-right:env(safe-area-inset-right,0px);--mini-nav-height:calc(64px + var(--tg-bottom));--header-height:56px;min-height:100dvh;background:var(--canvas);color:var(--ink);padding:var(--tg-top) var(--tg-right) 0 var(--tg-left)}
 .mini-topbar{position:sticky;top:var(--tg-top);z-index:90;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;min-height:56px;background:var(--paper);border-bottom:1px solid var(--line);max-width:1280px;margin:auto}.mini-topbar img{width:42px;height:42px;object-fit:contain;background:none;display:block}.gate-logo{width:72px;height:72px;object-fit:contain;background:none;display:block}.mini-wordmark{font-family:var(--font-display);font-weight:850;font-size:23px;letter-spacing:-.05em;margin-left:4px}.mini-topbar a{display:flex;align-items:center;text-decoration:none}.top-action{position:relative;display:grid;place-items:center;min-width:42px;min-height:42px;justify-content:center;border-radius:11px;background:var(--surface);color:var(--forest)}.top-action span{position:absolute;top:-3px;right:-2px;min-width:18px;height:18px;padding:0 4px;display:grid;place-items:center;border-radius:999px;background:var(--brand);color:#fff;font-size:10px;font-weight:800}.preview-label{font-size:10px;color:var(--muted);max-width:124px;text-align:right}
 .mini-content{min-width:0;max-width:1280px;margin:auto;padding-bottom:calc(var(--mini-nav-height) + 10px)}.mini-content :deep(.compare-tray){bottom:calc(var(--mini-nav-height) + 8px);max-width:740px}.mini-content :deep(.mobile-booking-bar){bottom:var(--mini-nav-height)}.mini-content :deep(.booking-column){top:74px}.mini-content :deep(.trove-container){max-width:calc(100% - 24px)}
 @media(hover:none) and (prefers-reduced-motion:no-preference){.mini-content :deep(.tour-card:active){transform:scale(.987)}}

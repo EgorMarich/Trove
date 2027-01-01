@@ -46,3 +46,22 @@ test('feature is disabled by default, configuration fails closed', () => {
   assert.throws(() => telegramConfig({ ...env, TELEGRAM_WEBHOOK_SECRET: 'short' }), /WEBHOOK_SECRET/)
   assert.throws(() => telegramConfig({ ...env, DATABASE_URL: '' }), /DATABASE_REQUIRED/)
 })
+
+import {channelDrafts} from './channel.ts'
+test('channel drafts require a public price signal and expire without personal links',()=>{
+  const now=Date.now()
+  const item={hotelId:'11',hotel:'Hotel',destination:'Турция',departure:'Москва',adults:2,
+    observedAt:new Date(now).toISOString(),departureDate:new Date(now+5*86400000).toISOString().slice(0,10),
+    duration:7,meal:'AI',id:'sletat-1',drop:10,amount:90000,previous:100000} as any
+  const result=channelDrafts([{...item,reason:'search'},{...item,reason:'watch'},
+    {...item,drop:0,low:false},{...item,observedAt:new Date(now-900000).toISOString()}],now)
+  assert.deepEqual(result,[])
+  const drafts=channelDrafts([item,item,{...item,hotelId:'2',low:true,drop:0}],now)
+  assert.equal(drafts.length,2)
+  assert.match(drafts[0].text,/10%/)
+  assert.match(drafts[1].text,/Минимальная/)
+  const url=new URL(drafts[0].path,'https://example.test')
+  assert.equal(url.searchParams.get('destination'),'Турция')
+  assert.equal(url.searchParams.has('radar'),false)
+  assert.equal(url.searchParams.get('utm_medium'),'channel')
+})

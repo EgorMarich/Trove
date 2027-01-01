@@ -65,3 +65,11 @@ test('shortlist skips expired and hotel-only offers and deduplicates hotels',()=
   assert.ok(!mixed.some(x=>x.reason.includes('Дешевле')))
   assert.deepEqual(shortlist([],'2030-04-01'),[])
 })
+
+test('deal and radar return routes retain filters and never use an external return URL',()=>{
+  assert.equal(travelPath('/en/telegram','/hot'),'/en/telegram/hot')
+  assert.equal(miniSection('/telegram/hot'),'hot')
+  assert.equal(miniBackPath('/telegram/tours/a',true,{feed:'mine'}),'/telegram/hot?filter=mine')
+  assert.equal(miniBackPath('/telegram/tours/a',true,{feed:'//bad.test'}),'/telegram/hot?filter=all')
+  assert.equal(miniBackPath('/ru/telegram/tours/a',false,{radar:'abc'}),'/ru/telegram/radar')
+})

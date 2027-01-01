@@ -1,3 +1,4 @@
+import { resolveRadar, validRadarLink } from './modules/radar/resolve'
 import { deals } from './modules/radar/deals'
 import { offerPrices } from './modules/radar/offer-prices'
 import { sletatCandidate } from './modules/radar/model'
@@ -484,6 +485,23 @@ api.on(['DELETE','POST'],'/me/smart-searches/:id', async c=>{
     await updateSmart(user.id,id,c.req.method==='DELETE')
     return c.json({ok:true})
   } catch { return c.json({error:'SMART_UNAVAILABLE'},503) }
+})
+
+api.post('/me/radar/resolve',bodyLimit({maxSize:1024}),async c=>{
+  c.header('Cache-Control','private, no-store')
+  const user=await requireUser(c)
+  if (!user) return c.json({error:'UNAUTHORIZED'},401)
+  const body=await c.req.json().catch(()=>null)
+  if (!validRadarLink(body?.id,body?.key)) return c.json({error:'INVALID_RADAR_LINK'},400)
+  const limited=await tooMany(c,'radar-open:'+user.id,8,60_000)
+  if (limited) return limited
+  try {
+    const resolved=await resolveRadar(user.id,body.id,body.key)
+    if (!resolved) return c.json({error:'RADAR_OFFER_MISSING'},404)
+    const {provider,item,previous}=resolved
+    return c.json({item,previous,provider:{id:provider.id,name:provider.name,capabilities:provider.capabilities,
+      commerce:commerceMode(provider.id,provider.capabilities,item.inventory)}})
+  } catch { return c.json({error:'RADAR_LOOKUP_FAILED'},503) }
 })
 
 api.get('/me/radar', async c => {

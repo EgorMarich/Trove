@@ -14,7 +14,7 @@ export function travelPath(current: string, destination: string): string {
   if (destination === '/#search') return root + '/search'
   if (destination === '/account') return root + '/profile'
   if (destination === '/account/radar') return root + '/radar'
-  if (['/tours', '/favorites', '/compare'].includes(destination)) return root + destination
+  if (['/tours', '/favorites', '/compare', '/hot'].includes(destination)) return root + destination
   if (destination.startsWith('/tours/')) {
     try {
       const offer = decodeURIComponent(destination.slice('/tours/'.length))
@@ -24,11 +24,12 @@ export function travelPath(current: string, destination: string): string {
   return destination
 }
 
-export function miniSection(path: string): 'home' | 'search' | 'favorites' | 'radar' | 'profile' | 'compare' | null {
+export function miniSection(path: string): 'home' | 'hot' | 'search' | 'favorites' | 'radar' | 'profile' | 'compare' | null {
   const root = miniRoot(path)
   if (!root) return null
   const rest = path.slice(root.length).replace(/\/$/, '')
   if (rest === '') return 'home'
+  if (rest === '/hot') return 'hot'
   if (rest === '/search' || rest === '/tours' || rest.startsWith('/tours/')) return 'search'
   if (rest === '/favorites') return 'favorites'
   if (rest === '/radar') return 'radar'
@@ -37,8 +38,16 @@ export function miniSection(path: string): 'home' | 'search' | 'favorites' | 'ra
   return null
 }
 
-export function miniBackPath(path: string, hasCatalog: boolean): string {
+export function feedFilter(value:unknown) {
+  return value==='mine' || value==='soon' || value==='low' || value==='drop' ? value : 'all'
+}
+
+export function miniBackPath(path: string, hasCatalog: boolean, source?:{radar?:unknown;feed?:unknown}): string {
   const root = miniRoot(path) ?? MINI_ROOT
+  if (path.startsWith(root+'/tours/')) {
+    if (source?.radar) return root+'/radar'
+    if (source?.feed) return root+'/hot?filter='+feedFilter(source.feed)
+  }
   if (path.startsWith(root + '/tours/')) return root + (hasCatalog ? '/tours' : '/search')
   if (path === root + '/tours') return root + '/search'
   return root

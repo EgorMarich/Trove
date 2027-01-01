@@ -143,6 +143,8 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
     const { sendSmart }=await import('../modules/radar/smart-alerts')
     const { refreshSmart }=await import('../modules/radar/smart')
     const matches:any[]=[]
+    const resolve='/api/me/radar/resolve'
+    let openBody={id:'',key:''}
     const sendMatches=()=>sendSmart(async (_,method,body)=>{
       assert.equal(method,'sendMessage')
       matches.push(body)
@@ -195,7 +197,46 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
       await Promise.all([sendMatches(),sendMatches(),sendMatches()])
       assert.equal(matches.length,1)
       assert.equal(matches[0].chat_id,String(tgId))
-      assert.equal(matches[0].reply_markup.inline_keyboard[0][0].web_app.url,origin+'/telegram/radar')
+      const buttons=matches[0].reply_markup.inline_keyboard
+      assert.equal(buttons.length,3)
+      assert.equal(buttons[2][0].web_app.url,origin+'/telegram/radar')
+      const url=new URL(buttons[0][0].web_app.url)
+      assert.match(url.pathname,/^\/telegram\/tours\/sletat-3-[12]$/)
+      openBody={id:url.pathname.split('/').at(-1)!,key:url.searchParams.get('radar')!}
+      assert.match(openBody.key,/^[a-f0-9]{64}$/)
+      assert.equal((await guest(resolve,'POST',openBody)).status,401)
+      assert.equal((await account(resolve,'POST',{...openBody,key:'unknown'})).status,400)
+      assert.equal((await account(resolve,'POST',{...openBody,id:'sletat-55'})).status,404)
+      assert.equal((await account('/api/admin/telegram/drafts')).status,401)
+      const {providerById}=await import('../modules/providers')
+      const provider=providerById('sletat') as any
+      const recent=provider.recentPackages,restore=provider.restorePackage
+      const exactOffer={id:openBody.id,providerOfferId:'3:'+openBody.id.slice(-1),hotelId:'33',hotel:'Test '+openBody.id.slice(-1),
+        destination:'Турция',city:'Анталья',departure:'Москва',inventory:'package',room:'Standard',
+        duration:7,adults:2,children:0,currency:'RUB',priceCurrencyConfirmed:true,fullPrice:99000,
+        price:95000,departureDate,tags:['5*'],meal:'AI',priceUpdatedAt:new Date().toISOString()}
+      try {
+        provider.recentPackages=()=>[{...exactOffer,room:'Other'}]
+        Object.defineProperty(provider,'enabled',{value:true,configurable:true})
+        provider.restorePackage=async(params:any,nights:number,hotelId:string,exact:any)=>{
+          assert.equal(params.dateFrom,departureDate)
+          assert.equal(hotelId,'33')
+          assert.equal(nights,7)
+          assert.equal(exact({...exactOffer,meal:'BB'}),false)
+          assert.equal(exact(exactOffer),true)
+          return exactOffer
+        }
+        const opened=await account(resolve,'POST',openBody)
+        assert.equal(opened.status,200)
+        assert.equal(opened.body.previous,100000)
+        assert.equal(opened.body.item.fullPrice,99000)
+        provider.restorePackage=async()=>({...exactOffer,adults:3})
+        assert.equal((await account(resolve,'POST',openBody)).status,404)
+      } finally {
+        provider.recentPackages=recent
+        provider.restorePackage=restore
+        delete provider.enabled
+      }
       assert.match(matches[0].text,/Test 1/)
       assert.match(matches[0].text,/Test 2/)
       const files=await readdir(smartDir)
@@ -241,7 +282,7 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
     assert.equal(sent.length,1)
     assert.equal(sent[0].chat_id,String(tgId))
     assert.match(sent[0].text,/100.*→.*90/)
-    assert.equal(sent[0].reply_markup.inline_keyboard[0][0].web_app.url,origin+'/telegram/tours/fixture')
+    assert.equal(sent[0].reply_markup.inline_keyboard[0][0].web_app.url,origin+'/telegram/tours/fixture?radar='+watchId)
     await observed(80,4)
     await observed(85,5)
     await flush()
@@ -277,6 +318,8 @@ test('Telegram identity, two-sided linking, webhook deduplication and restricted
     const otherAccount = browser()
     const created = await auth(otherAccount,initData(newId),true)
     assert.equal(created.status,200)
+    assert.equal((await otherAccount(resolve,'POST',openBody)).status,404)
+    assert.equal((await otherAccount('/api/admin/telegram/drafts')).status,401)
     ids.push(created.body.user.id)
     assert.deepEqual((await otherAccount(searches)).body.items,[])
     assert.equal((await otherAccount(searches+'/'+saved.body.item.id,'DELETE')).status,404)
