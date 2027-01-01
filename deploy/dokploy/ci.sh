@@ -44,3 +44,11 @@ compose exec -T backend node --input-type=module < deploy/dokploy/diagnose.mjs
 compose exec -T backend node --input-type=module < deploy/dokploy/load.mjs
 dump=$(sh deploy/dokploy/backup.sh "$(compose ps -q postgres)" "$dir")
 sh deploy/dokploy/restore-check.sh "$dump"
+# Truncated backups must fail even when their table of contents is readable.
+bytes=$(wc -c < "$dump")
+head -c "$((bytes / 2))" "$dump" > "$dir/truncated.dump"
+if sh deploy/dokploy/restore-check.sh "$dir/truncated.dump" > "$dir/negative.log" 2>&1; then
+  echo "Truncated backup was accepted"
+  exit 1
+fi
+echo "Rejected truncated backup"

@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { monitor } from './monitor.mjs'
 import assert from 'node:assert/strict'
 import { parseEnv } from 'node:util'
 import { readFileSync } from 'node:fs'
@@ -31,4 +32,23 @@ test('staging only accepts specific client IPs and forbids live delivery', () =>
     assert.throws(() => checkRelease({...stage,...bad}))
   }
   checkRelease({...example('production'),...fixture,TROVE_ALLOWED_CIDRS:'0.0.0.0/0,::/0'})
+})
+
+test('monitor fails on misleading success pages and dependency failures', async () => {
+  const origin='https://trove-travel.ru'
+  const probe = (patch={}) => monitor(origin, async (url,options) => {
+    assert.equal(options.redirect,'error')
+    assert.equal(new URL(url).origin,origin)
+    const path=new URL(url).pathname
+    return patch[path] ?? {
+      '/': new Response('<title>Trove</title>',{headers:{'Content-Type':'text/html'}}),
+      '/api/ready': Response.json({status:'ready', database:{migrationsReady:true},redis:{ok:true}}),
+      '/api/health': Response.json({service:'trove-api',payment:{newRealCheckout:false}}),
+    }[path]
+  })
+  assert.equal((await probe()).length,3)
+  await assert.rejects(monitor('http://localhost',()=>assert.fail()))
+  await assert.rejects(probe({'/':new Response('maintenance',{headers:{'Content-Type':'text/html'}})}))
+  await assert.rejects(probe({'/api/ready':Response.json({status:'ready',database:{migrationsReady:true},redis:{ok:false}})}))
+  await assert.rejects(probe({'/api/health':new Response(null,{status:503})}))
 })

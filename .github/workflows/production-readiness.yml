@@ -121,14 +121,15 @@ jobs:
       - run: sh deploy/ci-startup.sh
       - run: node --test deploy/dokploy/*.test.mjs
       - run: sh deploy/dokploy/ci.sh
-      - name: Pack verified images
+      - name: Verify offline release archive
+        run: |
+          bash deploy/dokploy/images.sh pack
+          bash deploy/dokploy/images.sh verify
+      - uses: actions/upload-artifact@v4
         if: &publish >-
           github.repository == 'EgorMarich/Trove' && github.ref == 'refs/heads/master' &&
           (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
           vars.TROVE_PUBLISH_IMAGES == 'true'
-        run: bash deploy/dokploy/images.sh pack
-      - uses: actions/upload-artifact@v4
-        if: *publish
         with:
           name: verified-images-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -158,5 +159,7 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - run: bash deploy/dokploy/images.sh publish
+        env:
+          TROVE_PUBLISH_IMAGES: ${{ vars.TROVE_PUBLISH_IMAGES }}
       - if: always()
         run: docker logout ghcr.io
