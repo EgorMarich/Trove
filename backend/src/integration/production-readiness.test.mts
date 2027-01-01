@@ -45,6 +45,20 @@ test('affiliate launch: real DB, Redis, API permissions and checkout boundary',a
   try {
     const guest=client()
     assert.equal((await guest('/api/ready')).status,200)
+    // CI only, isolated database. Simulate an incomplete migration ledger without changing application data.
+    for (const migration of ['024_telegram_radar_queue.sql','031_offer_prices.sql']) {
+      const temp='qa_'+suffix+'_'+migration
+      const changed=await query('UPDATE schema_migrations SET version=$1 WHERE version=$2',[temp,migration])
+      assert.equal(changed.rowCount,1)
+      try {
+        const response=await guest('/api/ready')
+        assert.equal(response.status,503)
+        assert.equal(response.body.database.migrationsReady,false)
+      } finally {
+        await query('UPDATE schema_migrations SET version=$1 WHERE version=$2',[migration,temp])
+      }
+    }
+    assert.equal((await guest('/api/ready')).status,200)
     const health=await guest('/api/health')
     assert.equal(health.body.payment.provider,null)
     assert.equal(health.body.payment.newRealCheckout,false)

@@ -197,6 +197,7 @@ api.post('/commerce/clicks', bodyLimit({ maxSize: 4096 }), async c => {
 })
 
 api.get('/ready', async (c) => {
+  c.header('Cache-Control','no-store')
   const [database, redis] = await Promise.all([getDatabaseHealth(), getRedisHealth()])
   const ready = database.ok && redis.ok
   return c.json({ status: ready ? 'ready' : 'not_ready', database, redis }, ready ? 200 : 503)
@@ -271,6 +272,8 @@ api.get('/deals', async c=>{
 })
 
 api.get('/personalization/recommendations', async (c) => {
+  const limited=await tooMany(c,'package-search',30,60_000)
+  if (limited) return limited
   c.header('Cache-Control','private, no-store')
   const active = await currentUser(c)
   const profile = active ? await getCustomerProfile(active.user.id) : null
@@ -294,7 +297,12 @@ api.post('/personalization/impressions', async (c) => {
 
 api.get('/tours', async (c) => {
   try {
-    return c.json(await searchTours(parseSearchQuery(new URL(c.req.url).searchParams), providers, observeProviderSearch))
+    const params=parseSearchQuery(new URL(c.req.url).searchParams)
+    if (!params.searchId) {
+      const limited=await tooMany(c,'package-search',30,60_000)
+      if (limited) return limited
+    }
+    return c.json(await searchTours(params, providers, observeProviderSearch))
   } catch (error) {
     if (error instanceof SearchQueryError) return c.json({ error: error.message, code: 'INVALID_SEARCH' }, 400)
     if (error instanceof SearchExpiredError) return c.json({ error: error.message, code: 'SEARCH_EXPIRED' }, 409)
@@ -304,14 +312,15 @@ api.get('/tours', async (c) => {
 api.get('/countries', async (c) => {
   const login = process.env.SLETAT_LOGIN!
   const password = process.env.SLETAT_PASSWORD!
+  if (!login || !password) return c.json({error:'COUNTRIES_UNAVAILABLE'},503)
   try {
     const countries = await loadCountries(login, password)
     const data = [...countries.entries()]
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
     return c.json({ items: data })
-  } catch (e) {
-    return c.json({ error: e instanceof Error ? e.message : 'Не удалось загрузить страны' }, 500)
+  } catch {
+    return c.json({ error:'COUNTRIES_UNAVAILABLE' }, 503)
   }
 })
 // Hotel-only offers are deliberately separate from package-tour comparison.

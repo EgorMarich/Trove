@@ -51,6 +51,7 @@ const fixtures = {
   '/api/tours/package':{item:{...tour,id:'package',images:album},provider:{id:'sletat',name:'Пример',capabilities:{},commerce:{mode:'partner-search'}}},
   '/api/commerce/inquiries/config':{enabled:true},
   '/api/commerce/inquiries':{id:'42'},
+  '/api/commerce/clicks':{mode:'partner-search',clickId:'trv_'+'a'.repeat(32),url:'https://tp.st/FIXTURE?sub_id=trv_'+'a'.repeat(32)},
   '/api/commerce/partners':{items:[{id:'travelata',name:'Travelata'}]},
   '/api/tours/resort':{item:offer,provider:{id:'sletat',name:'Пример',capabilities:{details:true},commerce:{mode:'offer-redirect'}}},
   '/api/tours/resort/details':{status:'observed',quote:{amount:141000,currency:'RUB'},transportIncluded:false},
@@ -86,6 +87,8 @@ try {
   page.setDefaultTimeout(7500)
   await page.route('**/*',route=>{
     const url=new URL(route.request().url())
+    // Intercept the simulated partner before any external network traffic.
+    if (url.origin==='https://tp.st') return route.fulfill({contentType:'text/html',body:'<p>Partner fixture</p>'})
     if (url.pathname.startsWith('/sample/')) {
       const color=['#91c7c4','#b0c499','#e4c49b','#b0c7d7','#83b994'][Number(url.pathname[8])]
       if (!color) return route.fulfill({ status:404, body:'' })
@@ -260,6 +263,13 @@ try {
     assert.equal((await sent).postDataJSON().offerId,'package')
     await form.getByText('Заявка №42').waitFor()
     await form.getByText('Готово').click()
+    const openingPartner=page.waitForRequest(r=>r.url().endsWith('/api/commerce/clicks') && r.method()==='POST')
+    await page.locator('.partner-button').first().click()
+    const click=(await openingPartner).postDataJSON()
+    assert.equal(click.offerId,'package')
+    assert.equal(click.partnerId,'travelata')
+    await page.waitForURL(fixtures['/api/commerce/clicks'].url)
+    await page.getByText('Partner fixture').waitFor()
     await page.goto(base+'/admin/login?redirect=/admin/inquiries')
     await page.locator('.login-card input[autocomplete=username]').fill('qa@example.test')
     await page.locator('.login-card input[type=password]').fill('fixture-only')
