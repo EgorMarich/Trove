@@ -34,11 +34,13 @@ export async function checkLaunch(origin, destination, request = fetch) {
   ensure(result.providerStatus?.some(p=>p.id==='sletat' && p.ok===true && !p.partial),'SLETAT_INCOMPLETE')
   const tour=result.items?.find(t=>t.inventory==='package' && t.provider==='Sletat' &&
     /^sletat-\d+-\d+$/.test(t.id) && t.priceCurrencyConfirmed===true && t.currency==='RUB' &&
-    t.adults===2 && t.children===0 && t.fullPrice>0 && t.hotel)
+    t.adults===2 && t.children===0 && Number.isFinite(t.fullPrice) && t.fullPrice>0 && t.hotel?.trim() &&
+    t.destination?.trim().toLowerCase()===destination.trim().toLowerCase() && t.departure==='Москва' &&
+    t.departureDate && t.duration>0 && Number.isFinite(Date.parse(t.priceUpdatedAt)))
   ensure(tour,'NO_FULL_PACKAGE_QUOTE')
   const detail=await get('/api/tours/'+tour.id)
-  ensure(detail.item?.id===tour.id && detail.item.priceUpdatedAt===tour.priceUpdatedAt &&
-    detail.item.fullPrice===tour.fullPrice && detail.item.currency===tour.currency &&
+  ensure(['id','inventory','hotel','destination','departure','departureDate','duration','adults','children',
+    'priceUpdatedAt','fullPrice','currency','priceCurrencyConfirmed'].every(key=>detail.item?.[key]===tour[key]) &&
     detail.provider?.id==='sletat' && detail.provider.commerce?.mode==='partner-search' &&
     detail.provider.commerce.nativeCheckout===false,'PACKAGE_DETAIL_MISMATCH')
   return 'Live search and package detail checked. Partner attribution still needs manual verification.'

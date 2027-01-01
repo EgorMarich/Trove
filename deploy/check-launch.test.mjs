@@ -5,6 +5,7 @@ import { checkLaunch } from './check-launch.mjs'
 
 const origin='https://trove.example.test'
 const item={id:'sletat-1-2',provider:'Sletat',inventory:'package',priceCurrencyConfirmed:true,currency:'RUB',
+  destination:'Турция',departure:'Москва',departureDate:'2027-02-01',duration:7,
   adults:2,children:0,fullPrice:125000,hotel:'Fixture',priceUpdatedAt:new Date().toISOString()}
 const base={
   '/api/ready':{status:'ready',database:{ok:true,migrationsReady:true},redis:{ok:true}},
@@ -35,6 +36,8 @@ test('HTTP 200 alone does not establish launch readiness',async()=>{
     ['/api/tours/sletat-1-2','PACKAGE_DETAIL_MISMATCH']])
     await assert.rejects(probe({[path]:{items:[]}}),new RegExp(code))
   await assert.rejects(probe({'/api/tours':{...base['/api/tours'],items:[]}}),/NO_FULL_PACKAGE_QUOTE/)
+  for(const patch of [{destination:'Египет'},{departure:'Казань'},{priceUpdatedAt:null},{fullPrice:null},{adults:1}])
+    await assert.rejects(probe({'/api/tours':{...base['/api/tours'],items:[{...item,...patch}]}}),/NO_FULL_PACKAGE_QUOTE/)
   await assert.rejects(probe({'/api/tours/sletat-1-2':{...base['/api/tours/sletat-1-2'],item:{...item,fullPrice:999}}}),/PACKAGE_DETAIL_MISMATCH/)
   await assert.rejects(probe({'/api/tours':{...base['/api/tours'],providerStatus:[{id:'sletat',ok:true,partial:true}]}}),/SLETAT_INCOMPLETE/)
   await assert.rejects(checkLaunch('http://localhost','',()=>assert.fail()),/INVALID_SITE_ORIGIN/)

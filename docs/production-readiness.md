@@ -1,5 +1,7 @@
 # Trove — Production Readiness (affiliate-only)
 
+See the [launch audit and acceptance checklist](launch-audit.md) for the release decision, manual checks and rollback.
+
 ## Launch contract
 - Public search is Sletat package tours. Hotel inventory remains isolated.
 - A partner click is not a purchase. Real affiliate links may be enabled only after partner approval and tracking verification (see commerce-foundation.md).
@@ -10,7 +12,7 @@
 ## Start on Windows/Linux (local)
 1. Copy deploy/.env.beta.example to deploy/.env.beta. Replace passwords and tokens with generated random URL-safe values. Configure actual Sletat credentials only locally.
 2. From repo root: `docker compose --env-file deploy/.env.beta -f deploy/docker-compose.beta.yml up -d --build`.
-3. Open http://localhost:3000; visit http://localhost:3001/api/ready. HTTP 200 includes migrationsReady when migration 019 is applied. HTTP 503 means not ready; inspect migration/backend/redis logs.
+3. Open http://localhost:3000; visit http://localhost:3001/api/ready. HTTP 200 requires Redis, the migration ledger covering all SQL files in the running build, and the expected core tables. HTTP 503 means not ready; inspect migration/backend/redis logs.
 4. Run `pnpm beta:qa` against a disposable **local** beta stack. It creates a fixture account and verifies auth/CSRF/checkout guard; never run against a production database. Repeated QA attempts may hit registration rate limits.
 5. If needed, run `pnpm --dir backend db:migrate` with a local backend .env. Do not run old shell SQL loops alongside the new runner.
 
@@ -27,10 +29,12 @@ Frontend browser requests use exactly one /api prefix; Nitro server-side calls u
 `docker compose --env-file deploy/.env.production -f deploy/docker-compose.production.yml up -d --build`
 `TROVE_BASE_URL=https://YOUR_DOMAIN sh deploy/smoke.sh`
 
+The default smoke check only checks HTTP status. With TROVE_BASE_URL exported as the HTTPS origin (no trailing slash), run `sh deploy/smoke.sh --config` for the anonymous partner launch contract. With an approved partner and provider access, `SLETAT_PROBE_DESTINATION=Турция sh deploy/smoke.sh --live` also consumes a real search and reads one cached package. Use Node 22. This can record ordinary price observations and does not verify partner attribution.
+
 Take and verify a backup before upgrading, check containers and logs, keep Sletat/affiliate actualization and workers disabled until tested. Existing live credentials are not used by CI.
 
 ## Automated readiness gate
-GitHub Actions runs frozen-lockfile installs, backend typecheck/build, frontend build, unit and protocol suites, compose validation, migration twice, and a disposable PostgreSQL/Redis integration test (no real third-party requests). That integration test injects one fake cached Sletat offer and dummy partner links that are never opened. It verifies disabled partner config, unknown offer rejection, stored attribution, access control including suspension, sale idempotency and cross-partner mismatch, blocked booking/payment and Redis expiry repair.
+GitHub Actions runs frozen-lockfile installs, backend typecheck/build, frontend build, unit and protocol suites, compose validation, disposable production image startup without Caddy, Chrome journeys with mocked API and intercepted partner navigation, migration twice, and a disposable PostgreSQL/Redis integration test (no real third-party requests). That integration test injects one fake cached Sletat offer and dummy partner links that are never opened. It verifies disabled partner config, unknown offer rejection, stored attribution, access control including suspension, sale idempotency and cross-partner mismatch, blocked booking/payment and Redis expiry repair.
 
 Run local checks individually:
 - `pnpm --dir backend test:migrations`
